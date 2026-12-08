@@ -145,6 +145,7 @@ wine-pro-app-adapter/
 ├── CHANGELOG.md                    # 版本变更记录
 ├── LICENSE                         # MIT
 ├── install.sh                      # 一键安装到各 agent（自动注入 WorkBuddy 字段）
+├── dev-sync.sh                     # 开发后一键：质量门 + 同步到 WorkBuddy
 ├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验/evals
 ├── evals/
 │   ├── evals.json                  # 6 个场景评测（官方 schema）
@@ -273,11 +274,35 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 ## 维护与验证
 
-改任何内容后跑质量门：
+### 开发工作流（改这个 skill 时）
+
+这个仓库存在**三种副本**，用途不同，别搞混：
+
+| 位置 | 角色 | 是否需要同步 |
+|---|---|---|
+| 本仓库（含 `.git`） | **唯一开发副本**，提交与回滚都在这里 | — |
+| `~/.workbuddy/skills/wine-pro-app-adapter/` | **agent 实际加载的位置** | 改了本仓库后需要 |
+| 外部盘 / 归档 zip | 分发副本 | 发布时更新 |
+
+**关键点**：agent 读的是 `~/.workbuddy/skills/`，不是本仓库。**改了本仓库不跑同步，agent 看到的还是旧版。**
+
+一键完成"验证 + 同步"：
+
+```bash
+./dev-sync.sh          # 质量门 + 安装到 WorkBuddy（推荐）
+./dev-sync.sh --fast   # 只同步，跳过验证
+```
+
+`dev-sync.sh` 在质量门失败时会**中止同步**，避免把坏版本装进生效位置。
+
+为什么不用 symlink 把生效位置指向本仓库：WorkBuddy 需要 frontmatter 带 `agent_created: true` 才能从界面管理 skill，而本仓库必须保持规范纯净（官方 `skills-ref` 会拒绝该字段）。两者冲突，所以采用"复制 + 注入"。
+
+### 质量门与评测
 
 ```bash
 ./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals）
 ./validate.sh --quick  # 跳过官方校验器（未装 skills-ref 时）
+./evals/run-evals.sh   # 评测集：6 场景 + 22 触发样本 + 评分器元测试
 ```
 
 校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`、evals 结构一致性。
