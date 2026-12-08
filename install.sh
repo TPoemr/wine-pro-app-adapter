@@ -69,6 +69,12 @@ copy_skill() {
     # 开发/验证资产：让安装后也能自查与跑评测
     [ -d "$SRC_DIR/evals" ] && cp -r "$SRC_DIR/evals" "$dest/"
     [ -f "$SRC_DIR/validate.sh" ] && cp "$SRC_DIR/validate.sh" "$dest/"
+    # 排除评测运行产物，避免把本地评分记录带进安装目录
+    if [ -d "$dest/evals" ]; then
+        find "$dest/evals" -name 'grading*.json' -delete 2>/dev/null || true
+        find "$dest/evals" -name 'grade.txt' -delete 2>/dev/null || true
+        rm -rf "$dest/evals/runs" "$dest/evals/__pycache__" 2>/dev/null || true
+    fi
     # 脚本要可执行
     chmod +x "$dest"/scripts/*.sh "$dest"/evals/*.sh "$dest"/validate.sh 2>/dev/null || true
     return 0
