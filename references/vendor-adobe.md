@@ -524,6 +524,31 @@ update-desktop-database ~/.local/share/applications
 err:waylanddrv:wayland_init_process_name neutron-appid: using launcher-supplied Wayland app_id "neutron-audition-au2025" (NEUTRON_WAYLAND_APP_ID)
 ```
 
+★ **图标不显示（应用页 / dock / 桌面都是空白或通用图标）** —— 2026-12-08 实测根因：**用户 `~/.local/share/icons/hicolor/` 缺 `index.theme`，或 index.theme 只列了 `apps`/`mimetypes`**。此时 `gtk-update-icon-cache` 失败（非 0）或只索引部分目录，没被索引的目录 GTK 根本不查 —— 就算 PNG 就在 `256x256/apps/` 里也解析不到（`Icon=` 写的名字没错也会空白）。
+
+解法：**优先直接复制系统完整 hicolor index.theme**，不要手写精简版。精简版会漏掉 `places`/`status`/`actions`/`devices` 等上下文，以及父目录（如 `[64x64]`）的 `Size` 字段；DING 会刷 `Theme directory ... has no size field`，桌面上的主目录/回收站/磁盘图标也会消失。
+
+```bash
+cp /usr/share/icons/hicolor/index.theme ~/.local/share/icons/hicolor/index.theme
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor   # 期望 "Cache file created successfully"
+strings ~/.local/share/icons/hicolor/icon-theme.cache | grep -c <图标名>   # 必须 >= 1
+python3 -c "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk;\
+t=Gtk.IconTheme.get_default();t.rescan_if_needed();print(t.has_icon('<图标名>'))"
+```
+
+如果必须手写：每个父目录（如 `[64x64]`）也要有 `Size`，并覆盖 `places`/`status`/`actions`/`devices` 等上下文。
+
+★ **DING 日志 `Couldn't parse X.desktop as a desktop file`**：先查 `Exec=` 的目标是否还存在，不要先怀疑图标主题。典型例子：APM/Amber 安装的应用桌面文件是 `Exec=apm run ...`，一旦卸载 `amber-package-manager`，`apm` 消失，DING 就把 `.desktop` 当普通文件，表现就是「桌面图标消失」。重装原生包（如 `pacman -S zed obsidian`）后，用 `/usr/share/applications/` 的官方 `.desktop` 替换桌面副本，重新 `chmod +x`、`gio set ... metadata::trusted true`，再重载 DING：
+
+```bash
+gnome-extensions disable ding@rastersoft.com && sleep 1 && gnome-extensions enable ding@rastersoft.com
+journalctl --user -b --since '1 minute ago' | grep -i "Couldn't parse"   # 应为空
+```
+
+- **桌面快捷方式**：拷到 `~/桌面`（中文 locale 下不是 `~/Desktop`），`chmod +x` + `gio set <file> metadata::trusted true` —— 少了 trusted，GNOME 当不可信文件处理。
+- **dock 常驻**：`gsettings get org.gnome.shell favorite-apps` 读出来**追加**再 `set` 回去，别整体覆盖（会丢掉原有收藏）。
+- 已经开着的窗口图标不会热更新，重启应用才生效。
+
 ### 6.7 没有截图工具时怎么验收（本次实际做法）
 
 【本项目实测】会话日志：`$NEUTRON_ROOT/xdg/data/neutron/logs/<app>-<prefix>-<YYYYMMDD-HHMMSS>.log`（`XDG_DATA_HOME` 未重定向时在 `~/.local/share/neutron/logs/`）。app 在跑时日志会持续增长（本次从 1242 行涨到 1902 行）。

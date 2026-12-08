@@ -3,6 +3,15 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.4.1] - 2026-12-08
+
+**主题：修正图标排查的两个误判。**
+
+### 修复
+
+- **`vendor-adobe` §6.6 图标排查**：不再建议手写精简版用户 `hicolor/index.theme`。精简版漏掉父目录 `Size` 与 `places`/`status`/`actions` 上下文，会让 DING 刷 `Theme directory ... has no size field`，并导致桌面主目录/回收站/磁盘图标消失。改为复制 `/usr/share/icons/hicolor/index.theme` 后用 `gtk-update-icon-cache -f -t` 重建。
+- **`vendor-adobe` §6.6 DING 解析错误**：新增判据——`Couldn't parse X.desktop as a desktop file` 先查 `Exec=` 目标是否存在（例如卸载 `amber-package-manager` 后 `apm` 消失），重装原生包并替换桌面副本，而不是先怀疑图标主题。
+
 ## [2.4.0] - 2026-12-08
 
 **主题：把「32 位能力」从静态推断改成实跑判定。**
