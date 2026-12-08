@@ -1,0 +1,777 @@
+# Wine 通用安装与适配方法论
+
+> 适用范围：在 Linux 上用 Wine 运行 Windows 专业软件（Autodesk / Adobe / Dassault / OriginLab 等）。
+> 来源标注：【官方】= Wine 官方文档 / man page；【社区】= 社区经验或本项目实测。
+
+相关来源链接：
+
+- man wine：https://manpages.debian.org/testing/wine/wine.1.en.html
+- WineHQ Wiki（已知问题）：https://wiki.winehq.org/Known_Issues
+- Wine-Staging：https://wiki.winehq.org/Wine-Staging
+- ArchWiki 中文 Wine：https://wiki.archlinuxcn.org/zh-cn/Wine
+
+---
+
+## 1. 构建选择
+
+Wine 有多条发行线，定位完全不同。**选错构建是后面所有坑的源头**，所以第一步必须先定构建。
+
+### 1.1 四条线的定位差异
+
+| 构建 | 性质 | 适合场景 | 风险 |
+|---|---|---|---|
+| **Wine Stable** | 上游稳定分支，bug 修得少、回归测试多 | 日常办公软件、已验证可用的专业软件长期跑 | 新硬件/新 API 支持慢 |
+| **Wine Development** | 上游开发分支，功能最新 | 需要新 API、新驱动适配；愿意一起踩坑并回报 bug | 崩溃多，不适合生产 |
+| **Wine-Staging** | **不是 fork，是打在 Wine 上的 patchset** | 需要 CSMT、MF 媒体基础、RawInput、虚拟桌面增强、IME 增强等 | 补丁引入的 bug 不在上游追踪范围 |
+| **Proton / GE-Proton** | Valve 的 fork + 大量游戏向补丁 | 游戏；`protontricks` 生态；但专业软件常被游戏向补丁干扰 | Steam 之外要手工搭 prefix，较重 |
+| **CrossOver** | CodeWeavers 商业发行，Staging 补丁的商业化 + 官方支持 | 预算允许、要「装完能用」和官方支持 | 闭源、付费、定制受限于厂商 |
+
+★ **关键认知：Wine-Staging 是 patchset，不是 fork。**【官方】https://wiki.winehq.org/Wine-Staging —— 它以上游 Wine 源码为基础额外打补丁，所以它的版本号与上游一致（如 Staging 10.x 对应上游 10.x）。因此：
+
+**报 bug 的正确姿势：必须同时测 upstream。** 如果程序在 Wine-Staging 崩而在同版本上游 Wine 不崩，那这个 bug 属于 Staging 补丁，应报给 Wine-Staging（wine-staging 仓库 issue）；如果两边都崩，报 WineHQ Bugzilla。
+
+```bash
+# 并行验证「是不是 Staging 补丁引入的」
+# 1) 记录两个构建的版本号，确认上游版本号与 staging 基准一致
+wine --version                      # 例如 wine-10.0 (Staging)
+/opt/wine-upstream/bin/wine --version   # 例如 wine-10.0
+
+# 2) 用同一份 prefix 模板各起一个 prefix 对比（prefix 复制方法见 §2）
+cp -a ~/.wine-template ~/.wine-upstream-test
+cp -a ~/.wine-template ~/.wine-staging-test
+
+# 3) 同样命令行分别跑，记录退出码与 stderr 差异
+WINEPREFIX=$HOME/.wine-upstream-test /opt/wine-upstream/bin/wine app.exe 2>upstream.log; echo "exit=$?"
+WINEPREFIX=$HOME/.wine-staging-test  wine app.exe 2>staging.log;  echo "exit=$?"
+diff <(sed 's/0x[0-9a-f]*/ADDR/g' upstream.log) <(sed 's/0x[0-9a-f]*/ADDR/g' staging.log)
+```
+
+### 1.2 选型判据（按顺序判断，命中即停）
+
+1. **厂商明确提供 Linux 原生版** → 不用 Wine。查官网 / 发行版仓库。
+2. **程序是游戏，或重度依赖 Direct3D** → 优先 Proton / GE-Proton（DXVK 集成好、媒体基础完整）。
+3. **厂商有 CrossOver 官方支持的 "Compatibility Database" 条目** → 商业场景首选 CrossOver（能省下大量适配工时）。
+4. **程序是 32 位老软件 / CAD / 测量类** → Wine Stable + 32 位 prefix（见 §2.2），必要时才上 Staging。
+5. **需要 CSMT / Media Foundation / RawInput / 更好的中文 IME** → Wine-Staging。
+6. **上述都不命中** → 先用 Wine Stable 试通，再考虑升级到 Staging。**不要一开始就上 Staging 或 GE-Proton**。
+
+★ 社区经验：专业软件（尤其带许可/加密狗/驱动 SDK 的）往往对 Wine 版本极其敏感。**一旦调通就锁版本**，把 wine 二进制路径和版本号写进启动脚本，不要让发行版的 `pacman -Syu` / `apt upgrade` 悄悄升级。
+
+```bash
+# 锁定版本（Arch 系）
+sudo pacman -S wine-stable        # 装独立包名，避免随 wine 滚动
+# 记账：把当前可用版本写进启动脚本注释
+echo "# tuned for: $(wine --version)" >> run.sh
+```
+
+---
+
+## 2. prefix 管理
+
+prefix = 一个假的 `C:\` 加上注册表、wineserver 状态、已装运行库。**它是 Wine 的一切状态载体**，也是最容易被搞坏的东西。
+
+### 2.1 WINEPREFIX
+
+【官方】man wine：`WINEPREFIX` 指定 Wine 使用的目录，默认 `$HOME/.wine`。
+
+```bash
+# 每个应用一个独立 prefix，绝对不要共用默认 ~/.wine
+export WINEPREFIX="$HOME/wineprefixes/autocad2022"
+export WINEARCH=win64
+mkdir -p "$WINEPREFIX"      # Wine 会自己往里填充；目录存在即可，不要手动放文件
+wineboot -u                 # 初始化/更新 prefix（首次会创建 C: drive）
+```
+
+### 2.2 WINEARCH=win64 | win32
+
+★ **重点坑：架构在 prefix 创建时确定，之后不可更改。**
+
+`WINEARCH=win32` 创建的 prefix 里没有 64 位支持（WoW64 缺失），往里塞 64 位程序直接跑不起来；反过来，`win64` prefix 可以通过 WoW64 跑 32 位程序，但代价是 32 位 DLL 依赖的加载路径更复杂、偶发兼容问题。**老 32 位专业软件（很多测量/采集软件）用 win32 prefix 更稳。**
+
+创建后就地验证：
+
+```bash
+grep '#arch' "$WINEPREFIX/system.reg"
+```
+
+- 看到 `#arch=win64` → 64 位 prefix（可跑 64 位 + 32 位）
+- 看到 `#arch=win32` → 32 位 prefix（只能跑 32 位）
+- **没有 `#arch` 行** → 这是一个非常老的 prefix（Wine 1.x 时代），【官方】这种 prefix 与现代 Wine 不兼容，必须重建
+
+★ **验证架构是否与程序匹配：**
+
+```bash
+file /path/to/app.exe | grep -o 'PE32\+*'
+# PE32+ executable  → 64 位
+# PE32 executable   → 32 位（此时 win64 prefix 靠 WoW64 跑，win32 prefix 原生跑）
+```
+
+**试图"转换"架构是不存在的操作**——只能新建 prefix 再装一遍软件。所以**建 prefix 前先确认目标程序位数**。
+
+### 2.3 wineboot -u
+
+`wineboot -u`（update）用于：首次初始化 prefix、换了 Wine 版本后更新 prefix 里的 DLL/注册表结构。
+
+```bash
+# 场景 A：首次创建
+WINEPREFIX=$HOME/wineprefixes/app WINEARCH=win64 wineboot -u
+
+# 场景 B：升级 Wine 之后，同步 prefix
+WINEPREFIX=$HOME/wineprefixes/app wineboot -u
+
+# 场景 C：prefix 卡在"正在初始化"时，先杀干净再重建运行环境
+WINEPREFIX=$HOME/wineprefixes/app wineserver -k
+sleep 2
+WINEPREFIX=$HOME/wineprefixes/app wineboot -u
+```
+
+★ `wineboot -u` **不会**删除你装的软件和数据，它只更新 Wine 自身的系统部分。真正会毁数据的是删 prefix 目录。
+
+★ ★ **警告：在带 patched natives 的定制 Wine prefix 上禁止执行 `wineboot -u`。**
+`wineboot -u` 在**标准 Wine prefix 上是常规操作**（首次初始化、升级 Wine 后同步 prefix 都靠它）。但在 **Neutron 等定制 Wine 的 prefix 上绝对不要跑**——它会 **revert 掉定制 Wine 的 patched natives（dwrite / dcomp / dxcore）**，把已经调好的图形栈退回原状，之前的所有适配工作全部白费，而且症状往往表现为"突然又黑屏/又卡"，很难联想到是 `wineboot -u` 干的。
+**判据**：先确认你的 Wine 是不是定制构建（`wine --version` 看是否带定制标识、是否有 patched natives）。**只要是定制 Wine，就跳过 `wineboot -u`，改用该定制 Wine 自己的 prefix 重建/同步流程。**
+详见 `vendor-originlab.md` §5.3.3。
+
+### 2.4 一应用一 prefix 原则
+
+理由（【社区】+【官方】环境隔离思路）：
+
+1. 不同软件要的运行库版本冲突（vcrun2015 与 vcrun2022 的 msvcp140 版本不同）。
+2. 一个软件把 prefix 装坏（`alldlls=default` 都救不回）不会连累其他。
+3. 可以为每个应用单独设 `WINEDLLOVERRIDES`、注册表、渲染器。
+4. 排查时样本单一，日志干净。
+
+```bash
+# 约定目录结构
+mkdir -p "$HOME/wineprefixes"
+# 命名建议：<厂商>-<产品>-<版本>-<arch>
+export WINEPREFIX="$HOME/wineprefixes/autodesk-autocad-2022-win64"
+```
+
+★ **反面教材：** 往默认 `~/.wine` 里连装 5 个软件，然后某个软件启动即崩——你分不清是哪个 DLL override 或哪个注册表项导致的。**新建 prefix 的成本远低于排查污染 prefix 的成本。**
+
+### 2.5 prefix 不兼容旧版 Wine 的坑
+
+【官方】https://wiki.winehq.org/Known_Issues —— Wine 不保证新版本能读懂旧版本建的 prefix。
+
+- 老 prefix（Wine 1.x / 2.x 时代）缺少现代 Wine 期望的注册表键和 DLL，升级后常见症状：启动器报缺 `kernel32`、注册表项读不到、界面乱码。
+- `wineboot -u` 能修一部分，但**不保证**能修好。
+- 【社区】结论：**跨大版本升级 Wine 时，新建 prefix 重装软件，比修旧 prefix 更快更可靠。**
+
+诊断"这个 prefix 到底多老"：
+
+```bash
+# system.reg 里没有 #arch 行 → 1.x 时代
+grep -c '#arch' "$WINEPREFIX/system.reg"
+# 看 prefix 创建时间（仅作参考，拷贝会改）
+stat -c '%y' "$WINEPREFIX/system.reg"
+```
+
+**前缀备份与克隆（强烈建议每次大改前做）：**
+
+```bash
+# 备份（不含 wineserver 临时状态）
+WINEPREFIX=$HOME/wineprefixes/app wineserver -k
+tar czf "app-prefix-$(date +%F).tar.gz" -C "$HOME/wineprefixes" app
+
+# 克隆成测试 prefix，用来做危险实验
+cp -a "$HOME/wineprefixes/app" "$HOME/wineprefixes/app-test"
+```
+
+★ 克隆 prefix 后**必须**再 `wineboot -u` 一次，否则 wineserver 会因为缓存的路径/状态不一致而行为异常。
+
+★ ★ **警告：这一条只适用于标准 Wine prefix。** 在 **Neutron 等带 patched natives 的定制 Wine prefix 上禁止执行 `wineboot -u`**——它会 revert 掉定制 Wine 的 patched natives（dwrite / dcomp / dxcore），导致图形栈退回原状、之前工作白费。定制 Wine 的 prefix 克隆后请按该定制 Wine 的流程同步，**不要**跑 `wineboot -u`。详见 `vendor-originlab.md` §5.3.3。
+
+---
+
+## 3. 运行库与 winetricks
+
+### 3.1 常用 verb 一览
+
+| verb | 用途 | 典型需要的软件 |
+|---|---|---|
+| `vcrun2022`（及 `vcrun2019`/`2017`/`2015`/`2013`/`2012`/`2010`/`2008`/`2005`/`2003`/`6.0`） | VC++ 运行库（msvcp/msvcr/vcomp） | 几乎所有现代专业软件；VC++ 2015-2022 是同一套二进制，装 `vcrun2022` 通常足够 |
+| `dotnet48`（及 `dotnet40`/`45`/`472` 等） | .NET Framework | Autodesk 的许可/激活组件、部分 Adobe 安装器、OriginLab 的 .NET 组件 |
+| `corefonts` | 微软核心字体（Arial/Times/宋体替代等） | 界面字体错位、PDF 导出字形异常、对话框文字被截断 |
+| `cjkfonts` | 中日韩字体 | ★ 中文界面显示成方块/问号 |
+| `msxml6`（及 `msxml3`/`4`） | MSXML XML 解析器 | 安装器失败、授权校验失败、OriginLab 的 XML 导入 |
+| `gdiplus` | GDI+ 图形 | 绘图异常、图标花屏、导出图片崩溃 |
+| `riched20`（及 `riched32`） | 富文本控件 | 安装器/激活窗口里带格式的文本区空白或崩溃 |
+| `mfc42`（及 `mfc40`/`mfc42u`） | MFC 运行库 | 老 CAD/测量软件启动即报缺 `mfc42.dll` |
+| `vb6run` | VB6 运行库 | 老软件启动报缺 `msvbvm60.dll` |
+| `dxvk` / `vkd3d`（winetricks 里的 `dxvk`；VKD3D 通常用发行版包） | Direct3D → Vulkan 转译 | D3D11/D3D12 程序渲染失败或极慢 |
+
+### 3.2 「报什么装什么」原则
+
+★ **不要一上来 `winetricks -q vcrun2022 dotnet48 corefonts cjkfonts msxml6 gdiplus riched20 mfc42 vb6run dxvk` 全装一遍。** 原因：
+
+1. `.NET` 装到一半失败会让 prefix 进入半残状态（注册表有 .NET 项但文件不全）。
+2. 多个运行库互相覆盖同一 DLL（如 `msvcp140.dll`）时难以定位冲突。
+3. 装的东西越多，日志噪声越大，诊断越难。
+
+正确做法：**从 Wine 的报错里读出缺什么，再装什么。**
+
+```bash
+# 第一步：空 prefix 裸跑一次，抓缺 DLL 的报错
+WINEPREFIX=$HOME/wineprefixes/app wine app.exe 2>&1 | grep -i 'not found\|import_dll'
+# 典型输出：err:module:import_dll Library MSVCP140.dll (which is needed by L"app.exe") not found
+# → 说明缺 VC++ 2015-2022 运行库
+
+# 第二步：只装被点到名的
+WINEPREFIX=$HOME/wineprefixes/app winetricks -q vcrun2022
+
+# 第三步：再跑，再看是否还有新的 not found
+WINEPREFIX=$HOME/wineprefixes/app wine app.exe 2>&1 | grep -i 'not found'
+```
+
+★ **注意动词名不要自造。** 先查清单：
+
+```bash
+winetricks list-all | grep -i -E 'vcrun|dotnet|msxml|gdiplus|riched|mfc|vb6|font'
+```
+
+### 3.3 winetricks 基本用法
+
+```bash
+# 首次使用先更新缓存（否则下不到安装包）
+sudo winetricks --self-update    # 需要 root；或直接重新安装 winetricks 包
+
+# 静默安装单个 verb（-q / --unattended）
+WINEPREFIX=$HOME/wineprefixes/app winetricks -q vcrun2022
+
+# 一次装多个（同一个 prefix 内，按顺序执行）
+WINEPREFIX=$HOME/wineprefixes/app winetricks -q vcrun2022 corefonts cjkfonts
+
+# 打开 GUI 做交互式设置（设 Windows 版本、装字体、虚拟桌面）
+WINEPREFIX=$HOME/wineprefixes/app winetricks
+
+# 看当前 prefix 的状态
+WINEPREFIX=$HOME/wineprefixes/app winetricks settings
+WINEPREFIX=$HOME/wineprefixes/app winetricks list-installed
+```
+
+★ **`winetricks` 会临时改写 `WINEDLLOVERRIDES` 来完成安装**（例如装 .NET 时强制 native mscoree），安装结束后通常恢复。如果装完后 prefix 出现莫名其妙的 DLL 加载顺序问题，先检查 `user.reg` 里的 `DllOverrides`（见 §4）以及 `env | grep WINEDLLOVERRIDES`。
+
+### 3.4 修坏 prefix 的急救：`winetricks alldlls=default`
+
+★ 【社区】当 prefix 里的 DLL override 被设成一堆 `native`（常见于手动改注册表、乱用 winetricks、被某个软件安装器改坏）导致程序根本启动不了时，**先把所有 DLL override 恢复成默认（builtin 优先）**：
+
+```bash
+# 该 verb 的作用：清掉 HKCU\Software\Wine\DllOverrides 下的所有自定义项
+WINEPREFIX=$HOME/wineprefixes/app winetricks alldlls=default
+
+# 之后立刻重建运行环境
+WINEPREFIX=$HOME/wineprefixes/app wineserver -k
+WINEPREFIX=$HOME/wineprefixes/app wineboot -u
+
+# 验证 override 确实被清空了
+grep -A50 'DllOverrides' "$WINEPREFIX/user.reg" | head -60
+# 期望：只剩 winetricks 自己留的少量项，或完全没有
+```
+
+⚠️ 这是**急救手段，会连带删掉你刻意设置的 override**（比如为了让某软件用 native DLL 而设的项）。用它之前先备份 `user.reg`：
+
+```bash
+cp "$WINEPREFIX/user.reg" "$WINEPREFIX/user.reg.bak.$(date +%s)"
+```
+
+---
+
+## 4. DLL override 两套语法（★ 最关键的坑）
+
+Wine 有**两套完全不同语法**的 DLL override 设置方式。**混用是最高频的失败原因**：症状是「我明明设了 override，程序却还在用 builtin DLL」或者「设了之后程序直接启动不了」。
+
+### 4.1 语法对照表
+
+| | 环境变量 `WINEDLLOVERRIDES` | 注册表 `HKCU\Software\Wine\DllOverrides` |
+|---|---|---|
+| 载体 | 进程环境 | prefix 的 `user.reg` |
+| 加载顺序写法 | **单字符**：`n` / `b` | **全单词**：`native` / `builtin` |
+| 分隔符 | 逗号 `,` 分隔同一 DLL 的加载顺序 | 逗号 `,` 分隔加载顺序（写在同一个字符串值里） |
+| 多 DLL 分隔 | **分号 `;`** | 各 DLL 独立一个键值 |
+| 禁用某 DLL | **空值**，如 `foo=` | 设为空字符串 `""` |
+| 匹配方式 | 可用通配符（如 `*msvcr*`） | 精确键名（不支持通配符） |
+| 优先级 | 覆盖注册表设置 | 被环境变量覆盖 |
+
+★ **一句话记忆：环境变量用字母（n/b），注册表用单词（native/builtin）。`WINEDLLOVERRIDES="msvcrt=native"` 是错的，`"msvcrt=n,b"` 是对的；注册表里写 `"n,b"` 是错的，`"native,builtin"` 是对的。**
+
+### 4.2 环境变量 `WINEDLLOVERRIDES`（单字符语法）
+
+【官方】man wine 语法定义：格式为 `dll1[,dll2]=n|b|n,b|b,n` ，多个 DLL 之间用分号 `;` 分隔。
+
+- `n` = native = **优先用 Windows 原版（微软真品）DLL**；Wine 自带的同名实现只作回落
+- `b` = builtin = **优先用 Wine 自带的实现**；Windows 原版 DLL 只作回落
+- `n,b` = 先试 native（Windows 原版），找不到回落到 builtin（Wine 自带）（**最常用的"我装了原生 DLL 就用它"**）
+- `b,n` = 先试 builtin（Wine 自带），找不到再试 native（Windows 原版）
+- `=n` 单独写表示禁用 builtin 版本（只允许 native）
+- `foo=` （等号后为空）→ **禁用该 DLL**，程序加载它会失败
+
+**正确示例：**
+
+```bash
+# 1) 最常见：装过原生 DLL，想让它优先，缺失时回落 builtin
+export WINEDLLOVERRIDES="comdlg32,shell32=n,b"
+
+# 2) 多个 DLL 各自不同策略，用分号分隔
+export WINEDLLOVERRIDES="comdlg32,shell32=n,b;msvcrt=b,n;d3d11=b"
+
+# 3) 禁用某个 DLL（例如下掉会崩的原生组件）
+export WINEDLLOVERRIDES="wined3d="
+
+# 4) 通配符：所有名字里带 msvcr 的都优先 native
+export WINEDLLOVERRIDES="*msvcr*=n,b"
+
+# 5) 临时测试（只影响这一次运行，不写进 prefix）
+WINEDLLOVERRIDES="gdiplus=n,b" wine app.exe
+```
+
+**常见错误写法（★ 全部是错的）：**
+
+```bash
+# ✗ 错误：用了全单词。环境变量只认单字符，这个设置会被忽略或报错
+export WINEDLLOVERRIDES="comdlg32=native,builtin"
+
+# ✗ 错误：用逗号分隔不同 DLL（逗号是分隔"同一 DLL 的加载顺序"的）
+export WINEDLLOVERRIDES="comdlg32=n,shell32=b"
+#   ↑ 会被解析成：comdlg32 和 shell32 都要 n?? 语义错乱
+#   ✓ 正确：分号
+export WINEDLLOVERRIDES="comdlg32=n;shell32=b"
+
+# ✗ 错误：shell 里的分号没加引号，被 bash 当成命令分隔符
+export WINEDLLOVERRIDES=comdlg32=n,b;msvcrt=b,n
+#   ✓ 正确：整体加引号
+export WINEDLLOVERRIDES="comdlg32=n,b;msvcrt=b,n"
+
+# ✗ 错误：想"优先 builtin 回落 native"却写成逗号顺序反了
+export WINEDLLOVERRIDES="msvcrt=n,b"     # 这是"优先 native"
+export WINEDLLOVERRIDES="msvcrt=b,n"     # 这才是"优先 builtin"
+```
+
+★ **验证 override 是否真的生效**（不要靠猜）：
+
+```bash
+WINEDEBUG=+loaddll WINEDLLOVERRIDES="gdiplus=n,b" wine app.exe 2>&1 \
+  | grep -i 'gdiplus'
+# 期望看到：Loaded L"C:\\windows\\system32\\gdiplus.dll" at 0x...: native
+# 若显示 builtin → override 没生效，检查引号/分号/是否被更外层脚本覆盖
+```
+
+### 4.3 注册表 `HKCU\Software\Wine\DllOverrides`（全单词语法）
+
+等价文件位置：`$WINEPREFIX/user.reg`。用 `wine reg` 或 `regedit` 写入，**值用全单词**。
+
+**正确示例：**
+
+```bash
+# 用 wine reg 写入（推荐，可脚本化）
+WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides' \
+  /v msvcrt /t REG_SZ /d 'native,builtin' /f
+
+WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides' \
+  /v gdiplus /t REG_SZ /d 'native' /f
+
+# 查询当前值
+WINEPREFIX=$HOME/wineprefixes/app wine reg query 'HKCU\Software\Wine\DllOverrides'
+```
+
+也可以直接改 `user.reg`（**必须先把 wineserver 停掉，否则会被内存中的注册表覆盖回去**）：
+
+```bash
+WINEPREFIX=$HOME/wineprefixes/app wineserver -k
+
+# user.reg 里对应文本形态（注意：值内容要带引号，全单词）
+# [Software\\Wine\\DllOverrides] 1234567890
+# "msvcrt"="native,builtin"
+# "gdiplus"="native"
+
+# 改完立刻验证
+WINEPREFIX=$HOME/wineprefixes/app wineboot -u
+WINEPREFIX=$HOME/wineprefixes/app wine reg query 'HKCU\Software\Wine\DllOverrides'
+```
+
+**常见错误写法（★ 全部是错的）：**
+
+```ini
+; ✗ 错误：在注册表里用单字符
+[Software\\Wine\\DllOverrides] 1234567890
+"msvcrt"="n,b"
+```
+
+```ini
+; ✗ 错误：把加载顺序写反了，语义变成"优先 builtin"
+"gdiplus"="builtin,native"   ; 这是 builtin 优先
+"gdiplus"="native,builtin"   ; 这才是 native 优先
+```
+
+```ini
+; ✗ 错误：想同时给多个 DLL 设同一个策略，于是把多个名字塞进一个值
+"msvcrt,msvcp140"="native,builtin"   ; 注册表不支持，必须一 DLL 一键
+```
+
+```ini
+; ✗ 错误：分号是环境变量的分隔符，注册表里没有这个语法
+"msvcrt"="native,builtin;gdiplus=native"
+```
+
+### 4.4 决策：什么时候用哪一套
+
+| 场景 | 用哪套 | 理由 |
+|---|---|---|
+| 临时试验 / 一次性排查 | 环境变量 | 改了立刻试，不污染 prefix |
+| 启动脚本里针对某应用的固定配置 | 环境变量（写在脚本 `export` 里） | 显式、可见、可复现 |
+| 软件安装器永久改写 | 注册表 | 装一次就固化了 |
+| 用 winetricks 装完运行库后的固化配置 | 注册表 | winetricks 自己就写这里 |
+| 要用通配符（`*msvcr*`） | 只能环境变量 | 注册表不支持通配符 |
+
+★ **绝对不要两套同时给同一个 DLL 设不同策略**——环境变量优先，你会看到"注册表改了没效果"，然后花半小时查为什么。先 `unset WINEDLLOVERRIDES` 再验证注册表是否生效。
+
+```bash
+# 排查"我的注册表 override 不生效"
+env | grep WINEDLLOVERRIDES          # 有值 → 环境变量在压注册表
+unset WINEDLLOVERRIDES
+WINEPREFIX=$HOME/wineprefixes/app WINEDEBUG=+loaddll wine app.exe 2>&1 | grep -i '<dllname>'
+```
+
+---
+
+## 4.5 UCRT / `api-ms-win-crt-*` 转发器（★ 第 1 层 VC++ 运行库）
+
+★ **这是所有现代专业软件（AutoCAD / Origin / CATIA / Adobe）最先该排查的一层。** 症状往往不是"报缺 DLL"，而是**启动卡死或内存线性暴涨直到 OOM**（见 diagnostics.md §6），非常容易被误诊成图形栈问题。
+
+### 4.5.1 根因：Wine 的 ntdll 不含 API set 映射
+
+Wine 自带的 `ntdll.dll` **不含 `api-ms-win-crt-*` / `api-ms-win-core-*` 这些 API set 转发器的映射**：
+
+```bash
+strings "$(dirname "$(readlink -f "$(command -v wine)")")/../lib/wine/x86_64-windows/ntdll.dll" \
+  | grep -c 'api-ms-win-crt'
+# 期望：0  ← 0 次命中，说明 Wine 自己不提供这些转发器
+```
+
+部分定制 Wine（如 **Neutron**）还会把 `ucrtbase.dll` 换成**精简版**，进一步减少可用的转发器。
+
+而**微软真品 VC++ 运行库恰恰强依赖这些转发器**：
+
+| DLL | 需要的转发器 |
+|---|---|
+| `msvcp140.dll` | `VCRUNTIME140.dll` + **12 个** `api-ms-win-crt-*` |
+| `vcruntime140.dll` | **5 个** `api-ms-win-crt-*` |
+
+### 4.5.2 缺失时的级联失败链
+
+```
+api-ms-win-crt-* 转发器缺失
+  → vcruntime140.dll 加载失败
+    → MSVCP140.dll 加载失败
+      → 依赖它们的业务 DLL 全部级联失败
+        → 程序反复重试加载（每次都重新分配、不释放）
+          → 内存线性暴涨，直到被 OOM killer 杀死
+```
+
+★ **关键判据**：`WINEDEBUG=+loaddll` 下**同一个 DLL 被加载超过 1 次**（正常只加载一次），且 `err:module:import_dll` 错误数量巨大。详见 diagnostics.md §6。
+
+### 4.5.3 修复方式
+
+**从微软官方 `vc_redist` 的 `a10` cab 里提取转发器，装进 prefix，并在注册表 `DllOverrides` 设 `native,builtin`。**
+
+```bash
+# 注册表语法（★ 注意：环境变量里写 native,builtin 是无效的，见 §4.1）
+WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides' \
+  /v vcruntime140 /t REG_SZ /d 'native,builtin' /f
+```
+
+**完整步骤（cab 提取、改名、拷贝、override）详见 `vendor-originlab.md` §5；自动化脚本见 `scripts/install-ucrt-fwd.sh`。**
+
+★ **不要用环境变量写 `vcruntime140=n`**——强制 native 之后失去 builtin 兜底，只要有一个转发器不到位就直接硬失败，反而死得更早（见 `vendor-originlab.md` §5.3.2）。
+
+### 4.5.4 依据
+
+- 【AppDB】Wine Bug 39437：https://bugs.winehq.org/show_bug.cgi?id=39437
+- 【AppDB】Wine Bug 40905：https://bugs.winehq.org/show_bug.cgi?id=40905
+- 【社区】**winetricks 的 `vcrun2015` verb 就是同一实现**——本 skill 把它做成了可重复、可校验的脚本（`scripts/install-ucrt-fwd.sh`）。
+
+---
+
+## 5. 图形栈
+
+专业软件（CAD/建模/图像）渲染路径不对，表现是「界面能开但视口全黑/花屏」「缩放时卡到无法操作」「一开 3D 视图就崩」。
+
+### 5.1 显示后端：X11 vs Wayland
+
+【官方】Wine 9.x 起实验性支持 Wayland 驱动（`winewayland.drv`），默认仍是 X11。
+
+```bash
+# 查看当前用的是哪个驱动
+WINEDEBUG=+winex11 wine app.exe 2>&1 | grep -i 'winex11\|wayland' | head
+
+# 显式选择（winex11 需系统有 X server，wayland 需 Wine ≥ 9 且 compospositor 支持）
+# 在 X11 会话下（最稳，专业软件首选）
+export DISPLAY=:0
+wine app.exe
+
+# 在 Wayland 会话下
+# 方式 A：走 XWayland（兼容性最好）
+export GDK_BACKEND=x11
+wine app.exe
+# 方式 B：原生 Wayland 驱动（实验性）
+wine winewayland.drv 2>/dev/null || true   # 若报不可用，说明该构建未启用
+```
+
+★ 判据：**如果程序在 X11 下正常、在 Wayland 下崩，回退 X11。** 专业软件（尤其带 OpenGL 视口和多重窗口的）目前 X11 兼容性好得多。查当前会话类型：
+
+```bash
+echo "XDG_SESSION_TYPE=$XDG_SESSION_TYPE"   # x11 或 wayland
+echo "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-<unset>}"
+echo "DISPLAY=${DISPLAY:-<unset>}"
+```
+
+### 5.2 三档渲染器与 `WINE_D3D_CONFIG`
+
+Wine 的 wined3d（D3D → OpenGL/Vulkan）渲染路径由**注册表**配置，`WINE_D3D_CONFIG` 环境变量是**等价的临时覆盖**。
+
+【官方】man wine 的 `WINE_D3D_CONFIG` 语法：`key=value,key=value`，键包括 `renderer`、`shader_backend`、`orm` 等。
+
+```bash
+# 三档渲染器（renderer 取值）
+#   opengl  → wined3d 走 OpenGL（兼容性最好，速度一般）
+#   vulkan  → wined3d 走 Vulkan（需要 Vulkan 驱动 + ICD，较快）
+#   gdi     → 纯 GDI 软件绘制（最慢但最"稳"，应急用；D3D 功能大量缺失）
+#   no3d    → 完全不初始化 3D（调试用）
+
+# 用环境变量（临时试验）
+export WINE_D3D_CONFIG="renderer=vulkan"
+export WINE_D3D_CONFIG="renderer=opengl"
+export WINE_D3D_CONFIG="renderer=gdi"
+```
+
+**环境变量与注册表的关系**：★ `WINE_D3D_CONFIG` 只在进程内生效，**不写进 prefix**；注册表项写在 `HKCU\Software\Wine\Direct3D`，是持久的。**环境变量优先于注册表。** 两边设了不一致的值时，环境变量赢。
+
+```bash
+# 持久化到 prefix（注册表，值名如 renderer / shader_backend）
+WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\Direct3D' \
+  /v renderer /t REG_SZ /d 'vulkan' /f
+
+WINEPREFIX=$HOME/wineprefixes/app wine reg query 'HKCU\Software\Wine\Direct3D'
+```
+
+常见组合：
+
+```bash
+# 组合 1：Vulkan + 着色器后端 Vulkan（性能优先，需要 Vulkan 驱动可用）
+export WINE_D3D_CONFIG="renderer=vulkan,shader_backend=vulkan"
+# 组合 2：OpenGL + GLSL（兼容性优先）
+export WINE_D3D_CONFIG="renderer=opengl,shader_backend=glsl"
+# 组合 3：GDI（界面能出、3D 不要求时的应急档）
+export WINE_D3D_CONFIG="renderer=gdi"
+```
+
+### 5.3 DXVK / VKD3D 依赖 Vulkan 驱动
+
+- **DXVK** = Direct3D 9/10/11 → Vulkan
+- **VKD3D-Proton / VKD3D** = Direct3D 12 → Vulkan
+
+★ **它们都直接依赖宿主机的 Vulkan 驱动**。Vulkan 不可用 → DXVK 完全起不来，程序会黑屏或报 `DXVK: No Vulkan instance found`。所以装 DXVK 之前**必须先确认 Vulkan 可用**。
+
+```bash
+# 1) 检查 Vulkan 是否可用（★ 这一步不做，装 DXVK 一定失败）
+vulkaninfo --summary 2>&1 | head -30
+# 关注：deviceName / driverName / deviceType
+# 若报 "ERROR: [Loader Message] Code 0 : loader_scanned_icd_add: ..."
+# 或 "No devices" → Vulkan ICD 未安装/未配置
+
+# 2) 检查 OpenGL
+glxinfo | grep -i "OpenGL renderer"
+glxinfo | grep -i "OpenGL version"
+```
+
+**★ 落到 llvmpipe 软件渲染的识别（这是最常见的"能跑但慢到不可用"根因）：**
+
+```bash
+# OpenGL 侧
+glxinfo | grep -i "OpenGL renderer"
+# 输出含 "llvmpipe" → 软件渲染（没有硬件加速）
+# 输出含 NVIDIA / AMD / Intel / Mesa 的真实 GPU 名 → 硬件加速
+
+# Vulkan 侧
+vulkaninfo --summary 2>&1 | grep -iE 'deviceName|deviceType|driverName'
+# deviceType = PHYSICAL_DEVICE_TYPE_CPU 或 deviceName 含 llvmpipe/lavapipe → 软件渲染
+# deviceType = DISCRETE_GPU / INTEGRATED_GPU → 硬件加速
+```
+
+**处置：**
+
+```bash
+# 确认硬件驱动装了（NVIDIA 示例）
+nvidia-smi
+# 确认 Mesa 已装（Intel/AMD）
+glxinfo | grep -i "OpenGL vendor"
+
+# 强制指定显卡（多 GPU 时）
+export DXVK_FILTER_DEVICE_NAME="NVIDIA GeForce RTX 3060"   # 按 vulkaninfo 输出填
+# 或者按 PCI ID
+export DXVK_FILTER_DEVICE_ID="10de:2504"
+
+# 装 DXVK（两种方式）
+# 方式 A：winetricks（自动下载并装进 prefix）
+WINEPREFIX=$HOME/wineprefixes/app winetricks -q dxvk
+# 方式 B：发行版包（把 dll 拷进 prefix 的 system32/syswow64）
+# Arch: sudo pacman -S dxvk
+# Debian/Ubuntu: sudo apt install dxvk
+# 然后在 prefix 里设 override
+WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides' \
+  /v d3d11 /t REG_SZ /d 'native' /f
+WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides' \
+  /v dxgi /t REG_SZ /d 'native' /f
+```
+
+★ **别混着来：** 装了 DXVK 之后，就不要再把 `d3d11` 设成 `builtin`（那会把 DXVK 顶掉，退回 wined3d）。同时 `WINE_D3D_CONFIG` 的 `renderer` 对 DXVK 无效——DXVK 不走 wined3d。两者是**互斥**的两条 D3D 实现路径。
+
+---
+
+## 6. 社区工具
+
+### 6.1 各工具解决什么问题
+
+| 工具 | 解决的核心问题 | 不解决什么 | 适合谁 |
+|---|---|---|---|
+| **winetricks** | 把「装运行库/字体/改设置」这些重复劳动脚本化 | 不管 prefix 生命周期、不管启动配置 | 所有人；基础工具 |
+| **Bottles** | prefix 的 GUI 生命周期管理：创建/克隆/快照/环境模板（gaming/software） | 对无头/服务器场景不友好 | 桌面用户、要管理多个 prefix |
+| **Lutris** | 游戏安装脚本生态 + 一键配置（含 Wine 版本管理） | 面向游戏；专业软件脚本少 | 游戏为主，偶有专业软件 |
+| **PlayOnLinux** | 早期的一键安装脚本集（多 Wine 版本共存） | 维护活跃度低，脚本多已过期 | 不推荐新项目用 |
+| **Protontricks** | 对 **Proton/Steam** prefix 做 winetricks 式调整（Steam 游戏的 compatdata 目录） | 只对 Steam/Proton prefix 有意义 | Steam 生态 |
+| **q4wine** | Wine 的 Qt GUI 前端：prefix 管理、挂载 ISO、进程监控 | 同样偏桌面 | KDE 用户 |
+
+### 6.2 选型顺序（★ 按此顺序考虑，别跳）
+
+1. **先评估是否真需要 GUI。** 自动化/可复现场景下，**纯命令行 + 自己的启动脚本** 是最佳解：版本可控、可进 git、可在无头机器跑。GUI 工具的配置文件往往难以版本化。
+2. **需要跑 .exe 安装器、装运行库** → `winetricks`（必装，绕不开）。
+3. **要管理多个 prefix 且偏好图形界面** → **Bottles**（比 PlayOnLinux 维护好、有快照）。
+4. **主要是游戏** → **Lutris**；Steam 游戏 → **Protontricks**。
+5. **PlayOnLinux / q4wine** → 只在已有存量配置时沿用，**新项目不建议**（PlayOnLinux 脚本大量失效）。
+
+### 6.3 命令行基线（推荐做法）
+
+```bash
+# 目录约定
+#   ~/wineprefixes/<app>/          prefix 本体
+#   ~/wineprefixes/<app>/.winecfg  记录配置
+#   ~/opt/wine/<version>/          固定的 Wine 构建
+#   ~/bin/<app>.sh                 启动脚本
+
+# 启动脚本骨架（★ 注意：写 set -uo pipefail，不要写 set -euo pipefail）
+#   原因：set -e 下 pgrep / grep 等命令"无匹配"返回 1 会让脚本静默退出，
+#   表现为"应用打不开且无任何日志"。详见 diagnostics.md §8
+cat > ~/bin/app.sh <<'EOF'
+#!/usr/bin/env bash
+export WINEPREFIX="$HOME/wineprefixes/app"
+export WINEARCH=win64
+export WINEDLLOVERRIDES="comdlg32,shell32=n,b"
+export WINE_D3D_CONFIG="renderer=vulkan"
+export LANG=zh_CN.UTF-8
+export LC_ALL=zh_CN.UTF-8
+exec wine "C:\\Program Files\\Vendor\\App\\app.exe" "$@"
+EOF
+chmod +x ~/bin/app.sh
+```
+
+---
+
+## 7. 安全边界
+
+★ ★ **【官方】Wine 官方明确声明：Wine 不是安全沙箱。** prefix 内的 Windows 程序默认可以通过 `Z:` 盘访问**整个宿主文件系统**（`Z:` 映射到 `/`）。**绝对不能把 prefix 当作安全边界。**
+
+### 7.1 风险清单
+
+1. **Z: 盘暴露根文件系统**：`Z:\etc\passwd`、`Z:\home\<user>\.ssh\id_rsa` 在 Windows 程序里就是普通文件。恶意/被劫持的安装器可以直接读走。
+2. **Wine 程序以你的普通用户身份运行**：它能做的宿主操作 = 你能做的。写 `~/.bashrc`、写 systemd user unit、读 SSH 密钥都没问题。
+3. **安装器会改宿主配置**：很多 Windows 安装器会「顺手」创建开始菜单/注册表项，部分会尝试写宿主路径。
+4. **licensing / DRM 组件**（专业软件常见）常带反调试/完整性校验，行为难以预测。
+5. **Crack / 破解补丁**：这类工具本身就是高风险代码，Wine 没有隔离能力。
+
+### 7.2 实际可用的缓解措施（★ 都不是沙盒，只是降低暴露面）
+
+```bash
+# 措施 1：删掉/改名 Z: 盘符号链接（缩小暴露面，但程序可能因此找不到文件）
+ls -l "$WINEPREFIX/dosdevices/"
+#   lrwxrwxrwx ... c: -> ../drive_c
+#   lrwxrwxrwx ... z: -> /
+rm "$WINEPREFIX/dosdevices/z:"
+#   ★ 副作用：安装器/程序无法通过 Z: 访问宿主路径，很多安装器会失败
+#   折中：把 z: 指向一个空目录
+mkdir -p "$WINEPREFIX/hostshare"
+rm "$WINEPREFIX/dosdevices/z:" && ln -s "$WINEPREFIX/hostshare" "$WINEPREFIX/dosdevices/z:"
+
+# 措施 2：只为应用准备数据目录，通过 D: 单独挂
+mkdir -p "$HOME/appdata"
+ln -s "$HOME/appdata" "$WINEPREFIX/dosdevices/d:"
+
+# 措施 3：专用低权限用户运行（比在原用户下跑强得多）
+sudo useradd -m -s /bin/bash wineuser
+sudo chown -R wineuser:wineuser "$HOME/wineprefixes/app"
+sudo -u wineuser env WINEPREFIX=/home/wineuser/wineprefixes/app wine app.exe
+#   ★ 注意：wineuser 需要能访问 X 显示（xhost / Xauthority）
+
+# 措施 4：容器化（真正的隔离边界，但专业软件常因 GPU/许可失败）
+#   容器只给必要目录的 bind mount，不给 / 也不给 /home
+podman run --rm -it \
+  -v "$HOME/wineprefixes/app:/wineprefix:Z" \
+  -v "$HOME/appdata:/data:ro" \
+  -e WINEPREFIX=/wineprefix \
+  -e DISPLAY="$DISPLAY" \
+  --network=none \
+  fedora:40 bash -c 'dnf install -y wine && wine /data/app.exe'
+
+# 措施 5：网络隔离（防止激活/遥测外联）
+unshare -n -- bash -c 'WINEPREFIX=... wine app.exe'
+#   ★ 会导致需要联网的许可校验失败，只适合离线软件
+```
+
+### 7.3 明确的行为准则
+
+★ **必须遵守：**
+
+- **不要在存放敏感凭据（SSH 私钥、云凭据、浏览器 cookie）的用户账号下，运行来源不可信的 Windows 程序。**
+- **不要把「从网上下载的破解补丁 / 未知安装器」装进你日常使用的 prefix。** 用独立 prefix + 独立用户。
+- **不要指望 `WINEDLLOVERRIDES`、注册表权限设置、`Z:` 删除 能构成安全边界。** 它们只影响 Wine 内部的 DLL 解析，宿主文件访问不受其约束。
+- **不要把 Wine prefix 当作"隔离环境"来运行不可信代码**——这是被明确否定的用法。
+
+★ **可以做的：**
+
+- 从厂商官网下载官方安装器，校验哈希（`sha256sum`）后再装。
+- 为不可信程序使用**专用用户 + 独立 prefix + 容器**的组合。
+- 定期审计 prefix 里被修改过的启动项：`ls -la "$WINEPREFIX/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/"`。
+
+---
+
+## 附：快速检查清单
+
+```bash
+# 0. 版本与构建
+wine --version
+
+# 1. prefix 架构与年龄
+grep '#arch' "$WINEPREFIX/system.reg" || echo "老 prefix（无 #arch），建议重建"
+
+# 2. override 是否被环境变量压制
+env | grep -E 'WINEDLLOVERRIDES|WINE_D3D_CONFIG|WINEPREFIX|WINEARCH'
+
+# 3. 注册表里的 override
+WINEPREFIX=$WINEPREFIX wine reg query 'HKCU\Software\Wine\DllOverrides'
+
+# 4. 图形能力
+echo "XDG_SESSION_TYPE=$XDG_SESSION_TYPE"
+vulkaninfo --summary 2>&1 | grep -iE 'deviceName|deviceType' || echo "Vulkan 不可用"
+glxinfo | grep -i "OpenGL renderer"
+
+# 5. 装了什么运行库
+WINEPREFIX=$WINEPREFIX winetricks list-installed
+
+# 6. Z: 暴露面
+ls -l "$WINEPREFIX/dosdevices/"
+```
+
+---
+
+**信息来源类别说明：**
+【官方】man wine https://manpages.debian.org/testing/wine/wine.1.en.html 、WineHQ Wiki https://wiki.winehq.org/Known_Issues 、Wine-Staging https://wiki.winehq.org/Wine-Staging
+【社区】ArchWiki 中文 https://wiki.archlinuxcn.org/zh-cn/Wine 以及本项目实测经验
