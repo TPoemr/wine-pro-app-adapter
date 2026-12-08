@@ -5,6 +5,49 @@
 
 ---
 
+## 目录
+
+- [1. 官方立场](#1-官方立场)
+  - [1.1 是否有 Linux 原生版](#11-是否有-linux-原生版)
+  - [1.2 Web 版 Photoshop 的技术要求（2025-03-27）](#12-web-版-photoshop-的技术要求2025-03-27)
+  - [1.3 Web 版 ≠ 桌面版](#13-web-版--桌面版)
+  - [1.4 Wine 支持承诺](#14-wine-支持承诺)
+- [2. AppDB 评级现状](#2-appdb-评级现状)
+  - [2.1 Gold](#21-gold)
+  - [2.2 Silver](#22-silver)
+  - [2.3 Bronze](#23-bronze)
+  - [2.4 Garbage（不可用）](#24-garbage不可用)
+  - [2.5 功能完整性报告](#25-功能完整性报告)
+  - [2.6 CrossOver 交叉验证](#26-crossover-交叉验证)
+- [3. 已知 workaround](#3-已知-workaround)
+  - [3.1 老版本（CS6 及以前）](#31-老版本cs6-及以前)
+  - [3.2 CC 版：Creative Cloud 安装器](#32-cc-版creative-cloud-安装器)
+  - [3.3 登录弹窗交给外部浏览器](#33-登录弹窗交给外部浏览器)
+  - [3.4 图形与运行库](#34-图形与运行库)
+- [4. 典型 bug 与绕过](#4-典型-bug-与绕过)
+  - [4.1 症状总览（Wine 侧未单独立 bug 的常见故障）](#41-症状总览wine-侧未单独立-bug-的常见故障)
+  - [4.2 开发者 PhialsBasement 的 Wine 补丁（关键突破）](#42-开发者-phialsbasement-的-wine-补丁关键突破)
+  - [4.3 登录页 IE 探测失败的通病](#43-登录页-ie-探测失败的通病)
+- [5. 本项目实测补充](#5-本项目实测补充)
+  - [5.1 登录页白框：Wine MSHTML / Gecko 的通病](#51-登录页白框wine-mshtml--gecko-的通病)
+  - [5.2 必须走 Wine 虚拟桌面（按钮画不出来）](#52-必须走-wine-虚拟桌面按钮画不出来)
+  - [5.3 虚拟桌面尺寸不要铺满屏幕](#53-虚拟桌面尺寸不要铺满屏幕)
+  - [5.4 用 winelib 写小工具关弹窗 / 摆窗口](#54-用-winelib-写小工具关弹窗--摆窗口)
+  - [5.5 VC++ / UCRT：vcruntime140 转发器缺失](#55-vc--ucrtvcruntime140-转发器缺失)
+  - [5.6 ext4 大小写敏感](#56-ext4-大小写敏感)
+- [6. 同系产品（Audition / Premiere / After Effects 等）](#6-同系产品audition--premiere--after-effects-等)
+  - [6.1 离线包（ESD / Creative Cloud 离线介质）结构](#61-离线包esd--creative-cloud-离线介质结构)
+  - [6.2 ★ 大小写坑：`Application.json` 必须首字母大写](#62--大小写坑applicationjson-必须首字母大写)
+  - [6.3 ★ 纠正：32 位引导器**不是** mudhut 路径的前置条件](#63--纠正32-位引导器不是-mudhut-路径的前置条件)
+  - [6.4 ★ mudhut 装离线包：2026-12-08 跑通的完整流程](#64--mudhut-装离线包2026-12-08-跑通的完整流程)
+  - [6.5 磁盘预算与位置选择（实测修正）](#65-磁盘预算与位置选择实测修正)
+  - [6.6 ★ Neutron 生成的 `.desktop`：菜单里没有 / 点了没反应的两个根因](#66--neutron-生成的-desktop菜单里没有--点了没反应的两个根因)
+  - [6.7 没有截图工具时怎么验收（本次实际做法）](#67-没有截图工具时怎么验收本次实际做法)
+  - [6.8 授权与边界](#68-授权与边界)
+- [7. 资料来源](#7-资料来源)
+
+---
+
 ## 1. 官方立场
 
 ### 1.1 是否有 Linux 原生版
@@ -345,6 +388,10 @@ Au2025v25.6(64bit)/
     └── UNPP/                     # 未授权弹窗屏蔽工具（非官方）
 ```
 
+★ **不要用包里的 `products/UNPP`**（未授权弹窗屏蔽工具）：它绕过厂商授权措施，不在本 skill 范围。授权正路见 §6.8。
+
+★ 包结构以 `ls` 实测为准：本次（2026-12-08）还带 `resources/`（含 `AdobePIM.dll`）与 `driver.xml`，`packages/` 下 `ACC`/`ADC` 与 `ACC64`/`ADC64` 成对出现。清单大小写坑见 §6.2。
+
 ### 6.2 ★ 大小写坑：`Application.json` 必须首字母大写
 
 【本项目实测】Linux 区分大小写，Adobe 打包工具产出的清单文件名是 **`application.json`（小写 a）**，而安装工具按 **`<SAP>/Application.json`（大写 A）** 查找。**不补这个软链，安装工具直接报"不是有效的离线包"**：
@@ -357,75 +404,164 @@ for d in "$SRC"/products/*/; do
 done
 ```
 
-### 6.3 ★ 32 位安装器 vs 宿主 Wine 的 32 位能力（本次最大的坑）
+★ 本次（2026-12-08）的包**已自带**大写软链，安装的 resolve 阶段直接通过（`resolve: package verified · 1 dep(s) staged`）。换包时先 `ls -l products/*/` 确认，缺了再按上面补。
 
-【本项目实测】`Set-up.exe` 是 **PE32 (i386)** —— `file Set-up.exe` 输出 `PE32 executable ... Intel i386`。CC 安装器本体同样走 32 位路径。**payload 本身是 64 位，只有引导器是 32 位**，所以"能跑 64 位"完全不代表"装得上"。
+### 6.3 ★ 纠正：32 位引导器**不是** mudhut 路径的前置条件
 
-★ **别再用"纯 64 位构建"这个说法下结论。** 2026-12-08 实测（同一台机）：
+【本项目实测】`Set-up.exe` 确实是 **PE32 (i386)**，payload 是 64 位。但**离线安装这条路根本不跑它** —— `mudhut install --help` 原文：
 
-| 构建 | `i386-unix` | `wow64.dll` | prefix 的 `syswow64` | 32 位实跑 |
-|---|---|---|---|---|
-| Neutron `wine-11.10 TkG Staging NTsync` | 有 | 有 | 951 个 | ❌ 起不来（wineserver 也挂） |
-| 发行版 `/usr/bin/wine` `wine-11.23` | **无**（纯 wow64） | 有 | 881 个 | ❌ 静默挂死（wineserver 正常） |
+> `download` and `offline` run Adobe's installer engine ... (decrypt; **no Set-up.exe/WAM/CC-desktop**)
 
-两套都装不了，但**病因不同**（一个 A 类、一个 B 类，见 `methodology.md` §1.3.2）。所以判据只有一个：
+所以 32 位能力只在"自己双击 `Set-up.exe`"时才是前置条件。★ **别拿 32 位探针给离线包判死刑。**
+
+★ **2026-12-08 纠正本节旧结论。** 旧版写"发行版 wine-11.23 纯 wow64、32 位静默挂死、装不了"，当天复测（同一台机）：
+
+| 构建 | `i386-unix` | prefix 的 `syswow64` | 32 位实跑 |
+|---|---|---|---|
+| 发行版 `/usr/bin/wine` `wine-11.23` | **无**（新 WoW64） | 881 个（prefix `au25c`） | ✅ **跑通**（退出码 0） |
+| 同一套 Wine，prefix `audition2025-sys` | 无 | **0（无 syswow64）** | ❓ **退出码 3 = 无法判定** |
+
+两条纠偏，都是这次踩出来的：
+
+1. **`probe-32bit.sh` 退出码 3 ≠ 32 位不可用。** 它只说明"这个 prefix 里没有 `syswow64/cmd.exe`"（脚本自己的结论行就写"无法判定"）。换一个初始化完整的 prefix 再测。旧结论很可能就是拿这种 prefix 测出来的。
+2. **静态特征一律不作判据**：`i386-windows` 文件数、`syswow64` 条目数、构建名（"纯 64 位 / 定制版 / 系统版"）都骗过人。判据只有实跑。
 
 ```bash
-# 装任何 CC 离线包之前，先对目标 prefix 所在的那套 Wine 做实测
-scripts/probe-32bit.sh --wine /usr/bin/wine --prefix ~/.wine
-# 0=可运行(继续)  1=明确报错(换构建)  2=挂死(换构建/换机器)  3=缺 prefix(先按 §1.4 克隆)
+scripts/probe-32bit.sh --wine /usr/bin/wine --prefix <syswow64 完整的 prefix>
+# 0=可运行  1=明确报错(换构建)  2=挂死(换构建/换机器)  3=无法判定 → 换 prefix 再测，不是"装不了"
 ```
 
-退出码非 0 时**不要在 Adobe 包上浪费时间**——症状会是 `Set-up.exe` 零日志卡住，或 `mudhut` 卡在 `prereqs: prefix init`，两者都不给任何错误信息。
+★ 别靠 PATH 猜用的是哪套 Wine：Neutron 这类外挂盘部署常排在系统 Wine 前面，测的时候用 `--wine` 显式指定。
 
-★ 别依赖 PATH：Neutron 这类外部盘部署的 Wine 常排在系统 Wine 前面，导致"以为在用系统 Wine，实际用的是另一套"。
+### 6.4 ★ mudhut 装离线包：2026-12-08 跑通的完整流程
 
-### 6.4 用 mudhut / neutron 装离线包（Neutron 环境）
-
-【本项目实测】Neutron 部署自带 `mudhut`（Adobe 包管理器），能直接吃 ESD 离线包，**不需要跑 Adobe 登录流程**——这是离线包相对在线安装的最大优势：
+【本项目实测】Neutron 部署自带 `mudhut`（Adobe 包管理器），直接吃 ESD 离线包，**不需要 Adobe 登录流程**。装成 Audition 2025 的命令序列：
 
 ```bash
-source /run/media/<设备>/winer/neutron-deploy/env.sh   # 关键：注入 LD_LIBRARY_PATH(lib32root)
+source /run/media/<设备>/winer/neutron-deploy/env.sh    # ★ 必须，见 §6.6
 SRC="/path/to/Au2025v25.6(64bit)"
-PREFIX="$HOME/.local/share/wine/prefixes/audition2025"  # ★ 必须在家目录(ext4)
+PREFIX="$HOME/.local/share/neutron/prefixes/au2025"     # ★ 必须 ext4，见 §6.5
 
-# 先看包里有什么（能识别出哪些 SAP 真的带了 payload）
-mudhut apps --source "$SRC"
-
-# 安装（offline = 完全本地，不联网）
-mudhut install --method offline --source "$SRC" \
-  --prefix "$PREFIX" audition
+mudhut doctor --prefix "$PREFIX"       # 必须 READY；--prefix 让它按目标盘算余量
+mudhut apps --source "$SRC"            # 哪些 SAP 真带 payload（✓ = 有）
+mudhut install --method offline --source "$SRC" --prefix "$PREFIX" --dry-run audition
+mudhut install --method offline --source "$SRC" --prefix "$PREFIX" audition
+mudhut inventory --prefix "$PREFIX"    # 确认装上 + 版本 + 谁装的（只读，app 在跑也能用）
 ```
 
-★ **`--prefix` 绝对不要指向 `$NEUTRON_ROOT/prefixes/...`**：Neutron 部署常在外置盘上，而 **Wine 无法在 NTFS 挂载点初始化 prefix**（建不出 `dosdevices` 符号链接）。指过去就会卡在 `prereqs: prefix init`，且不报错。详见 §6.5。
+`--source` 接受两种形态：`<SAP>/Application.json` + payload zip 的目录，或 `.iso`/`.img`（mudhut 只读挂载）。本次输出（节选）：
 
-★ `env.sh` 必须 source：它设置 `LD_LIBRARY_PATH=$NEUTRON_ROOT/lib32root/usr/lib32`，这是宿主缺失的 32 位图形库副本。不 source 的话 32 位程序同样起不来。
+```text
+[ 30%] resolve: local manifest · AUDT 25.6.0.097 (win64)
+  install language: zh_CN (the desktop language)
+[100%] resolve: package verified · 1 dep(s) staged
+[  5%] prereqs: prefix init + Win11 spoof + VC++ runtime
+[ 15%] prereqs: Microsoft VC++ runtimes, UCRT, GDI+ and core fonts
+[ 25%] seed: ACC runtime (HDBox/HDPIM + ESD engine)
+[ 45%] install: HDPIM decrypt + install (this takes minutes)
+[ 95%] verify: checking the decrypted binary
+[100%] provision: neutron prefix provision
+deferred: ['licensing/activation (inside the Adobe app)']
+  installed: <PREFIX>/drive_c/Program Files/Adobe/Adobe Audition 2025/Adobe Audition.exe
+```
 
-★ `mudhut doctor` 会明确报 lib32 缺哪些库（`libwayland-client` / `libX11` / `libfreetype` 等），先跑它。
+关键点：
 
-★ `mudhut` 卡在 `prereqs: prefix init` 时的排查顺序：① prefix 是否落在 NTFS/外部盘（最常见）；② `probe-32bit.sh` 是否非 0；③ 运行时是否带 NTsync 而宿主缺 `/dev/ntsync`。三条都不成立再怀疑包本身。
+- **`--dry-run` 是零风险校验**：只做 resolve + verify，不动 prefix。包不完整、清单大小写不对都会在这一步暴露。
+- ★ **mudhut 的 provision 已经把本 skill 的手工活全干完了**，别再叠加手工脚本（会和它写的 override 打架）：
+  - `microsoft`：VC++/UCRT，12 个 override、拷 18 个 DLL，还会 `restored_wine_builtins`（`msvcp140_2.dll` / `vcruntime140_1.dll`）
+  - `natives`：d3d8~d3d12/dxgi + NVIDIA（nvapi/nvcuda/nvencode/nvoptix）+ ucrtbase，23 个 override
+  - `fonts` / `cjk_fonts` / `font_register`：16 + 20 个 CJK + **308 条字体注册**；`ms_core_fonts` 6/6 齐
+  - `gdiplus_cjk_links` / `ui_font_substitutes` / `system_text_settings`（ClearType）/ `theme`（26 键）
+  - `webview2`（154.0.4258.62）/ `mono_gecko` / `mshtml_register` —— 这三个正是 §4.3 登录白框的通用绕法，mudhut 直接配好了
+  - `dxvk_conf` + `desktop_entries`（含图标、mime `application/x-neutron-sesx`）
+  - → **不要**再手工跑 `scripts/install-ucrt-fwd.sh` / `scripts/fix-dll-case.sh`
+- `mudhut` 卡在 `prereqs: prefix init` 的排查顺序：① prefix 落在 ntfs3 / 外挂盘（最常见，见 §6.5）；② 忘了 `source env.sh`（缺 `LD_LIBRARY_PATH` 时 32 位 helper 起不来）；③ 运行时带 NTsync 而宿主缺 `/dev/ntsync`。
 
-### 6.5 磁盘预算与位置选择
+### 6.5 磁盘预算与位置选择（实测修正）
 
-【本项目实测】Audition 25.6 全量安装的磁盘账要一起算，别只记"7 GB"：
+【本项目实测】本次 Audition 25.6 的真实账：
 
-| 项 | 典型占用 | 说明 |
+| 项 | 实测 | 说明 |
 |---|---|---|
-| prefix（新建 win64） | 1.3 – 1.5 GB | 含 system32 + syswow64；纯 64 位初始化约 190 MB（**不完整，装不了 32 位引导器**） |
-| 安装后的程序目录 | ≈ 7 GB | `drive_c/Program Files/Adobe/Adobe Audition 2025` |
-| 解包临时空间 | ≈ 2 GB | `AdobeAudition25All.zip` 解压后 2.09 GB |
-| 已有 prefix（若共用磁盘） | 视机器而定 | 本例 `origin2025b` 占 6.7 GB，容易把余量吃光 |
-| **合计建议预留** | **≥ 12 GB** | 再留 2–3 GB 给 wineserver 日志/临时文件 |
+| 装完 prefix 总计 | **3.3 GB** | 其中程序目录 **2.1 GB** |
+| 解包临时 | 数百 MB – 2 GB | 装完即释放 |
+| **合计建议预留** | **≥ 6 GB** | 旧版本表写的"程序目录 ≈ 7 GB / 合计 ≥ 12 GB"偏大，按实测下调 |
 
-先查：
+★ **看空间用 `df -T`，不是 `df -h`。** 本机外挂盘有 113 GB 空闲，但类型是 **ntfs3**：Wine 在 ntfs3 挂载点上建不出 `dosdevices` 符号链接，`wineboot` 会失败或空转。**prefix 只能放在 ext4（本次是 `/`）**；安装介质（离线包本体）留在 ntfs3 上没问题。
 
 ```bash
-df -h "$HOME"                       # prefix 和安装目标都要落在同一块有余量的 ext4 上
-du -sh ~/.local/share/wine/prefixes/* ~/.local/share/neutron/prefixes/* 2>/dev/null
+df -T / /run/media/*/*                          # 先看类型，再看余量
+du -sh ~/.local/share/neutron/prefixes/* 2>/dev/null
+mudhut doctor --prefix "$PREFIX"                # 让 mudhut 按目标 prefix 所在盘再核一次
 ```
 
-★ **prefix 必须在 ext4 等本地 Linux 文件系统上**：NTFS（`ntfs3`）挂载点建不出 `dosdevices` 符号链接，`wineboot` 会失败或空转。安装介质（离线包本体）可以留在大容量 NTFS 卷上，只把 prefix 放家目录。
+### 6.6 ★ Neutron 生成的 `.desktop`：菜单里没有 / 点了没反应的两个根因
 
+【本项目实测】两个独立根因：
+
+1. **入口落点错。** provision 的 `desktop_entries` 步骤确实成功（`update-desktop-database: ok`、`gtk-update-icon-cache: ok`），但 `env.sh` 把 `XDG_DATA_HOME` 重定向到了外挂盘，于是 `.desktop` 落在 `$NEUTRON_ROOT/xdg/data/applications/`，而 GNOME 菜单读 `~/.local/share/applications` → **菜单里根本没有**。
+2. **Exec 假设数据目录就是 `~/.local/share`。** 生成的 Exec 形如 `env PATH=... NEUTRON_WINE_VERSION=... neutron launch <app> --prefix <dir> %f`。桌面会话不会读 `env.sh`，neutron 去 `~/.local/share/neutron` 找运行时 → 什么都没有 → **exit 4**；`Terminal=false` 让这句错误**没人看得见**。缺 `LD_LIBRARY_PATH`（lib32root）还会让 32 位 helper 起不来。
+
+解法：用包装脚本把 env.sh 的环境补齐（日志落盘 + 前台 exec），入口写进家目录：
+
+```bash
+# 先只打印解析结果，不启动（排障用）
+neutron-app-launcher.sh --root <deploy> --app audition --prefix <prefix> --check
+
+# ~/.local/share/applications/neutron-audition-au2025.desktop
+Exec=env NEUTRON_WAYLAND_APP_ID=neutron-audition-au2025 <deploy>/neutron-app-launcher.sh \
+     --root <deploy> --app audition --prefix <prefix> %f
+
+cp <deploy>/xdg/data/icons/hicolor/256x256/apps/neutron-audition-au2025.png \
+   ~/.local/share/icons/hicolor/256x256/apps/
+update-desktop-database ~/.local/share/applications
+```
+
+★ **三处统一规则照旧**：`Icon=` / `StartupWMClass=` / `NEUTRON_WAYLAND_APP_ID` 都等于 `.desktop` 文件名（本次 `neutron-audition-au2025`）。生效证据在会话日志：
+
+```text
+err:waylanddrv:wayland_init_process_name neutron-appid: using launcher-supplied Wayland app_id "neutron-audition-au2025" (NEUTRON_WAYLAND_APP_ID)
+```
+
+### 6.7 没有截图工具时怎么验收（本次实际做法）
+
+【本项目实测】会话日志：`$NEUTRON_ROOT/xdg/data/neutron/logs/<app>-<prefix>-<YYYYMMDD-HHMMSS>.log`（`XDG_DATA_HOME` 未重定向时在 `~/.local/share/neutron/logs/`）。app 在跑时日志会持续增长（本次从 1242 行涨到 1902 行）。
+
+可量化判据（本次实测值）：
+
+| 判据 | 命令 / 关键词 | 本次 |
+|---|---|---|
+| 依赖加载 | `grep -c import_dll` | **0** |
+| 崩溃 | `unhandled exception` / `segfault` | 无 |
+| 图形后端 | `Found device:` / `feature level` | DXVK v2.7.1 → `NVIDIA GeForce GTX 1650 (NVIDIA 620.85.2)`，max `12_1`、using `10_0` → **不是 llvmpipe** |
+| 窗口真在出帧 | `dcomp:own_copy_read ... first read` | `first read 888x631`（尺寸即窗口大小） |
+| app_id 生效 | `launcher-supplied Wayland app_id` | `neutron-audition-au2025` |
+| 内存 | `ps -eo rss=,args= \| grep 'Adobe Audition[.]exe'` | 1365 MB → 920 MB 后平稳 |
+
+★ **不要把 `err:` 行数当故障计数。** 本次 1902 行里 272 行是 `err:`（waylanddrv 168 / dcomp 27 / heap 17 / win 14 / server 12 / d3d 10 / keyboard 9 …），其中 Neutron 把自己的 gate 诊断也用 `err:` 级别输出：
+
+```text
+err:server:neutron_fd_high neutron-fdhigh: gate NEUTRON_FD_HIGH resolved to 1 (floor 1024)
+err:heap:neutron_heap_base_guard neutron-heap-guard: gate NEUTRON_HEAP_BASE_GUARD resolved to 1
+```
+
+`err:d3d:wined3d_adapter_gl_init Failed to get a GL context` 在 DXVK prefix 里也是常态（wined3d 拿不到 GL，但 D3D11 走 DXVK）。
+
+真正值得记的 GNOME Wayland 限制（日志原文）：
+
+- `doesn't support optional zwlr_data_control_manager_v1 (clipboard functionality will be limited)` → **剪贴板受限**，跨 app 复制粘贴可能不完整
+- `doesn't support xdg_toplevel_icon_manager_v1 (window icons will not be supported)` → 窗口图标不支持（任务栏图标仍靠 `.desktop`）
+
+★ **`pgrep -f` / `grep` 自匹配**：`ps … | grep 'Adobe Audition[.]exe'` 的 `[.]` 是必须的，否则 grep 自己会被匹配，进程数虚报。
+
+★ **截图不是想有就有**：GNOME Shell 的 `org.gnome.Shell.Screenshot` 返回 `GDBus.Error.AccessDenied: Screenshot is not allowed`，本机也没有 grim / gnome-screenshot / spectacle。**这时不要假装看过界面** —— 视觉项（界面语言、标题栏三按钮、是否弹登录/激活页）交给用户确认，agent 只报日志里能量化的部分。
+
+### 6.8 授权与边界
+
+- 第三方分发包常带 `products/UNPP`（未授权弹窗屏蔽工具）。**不使用** —— 它绕过厂商授权措施，不在本 skill 范围。
+- 正路：在 App 内用 Adobe 账号登录激活。mudhut 会把这一步显式标成 `deferred: ['licensing/activation (inside the Adobe app)']`，**不是失败**。
+- 官方立场不变：Adobe 不为 Wine 提供任何兼容承诺（§1.4），能装上不等于有稳定性保证。
 
 ---
 
@@ -439,3 +575,4 @@ du -sh ~/.local/share/wine/prefixes/* ~/.local/share/neutron/prefixes/* 2>/dev/n
 | 【社区】 | CrossOver：Photoshop CS6（Limited Functionality，最后测试 26.3.0 macOS） | https://www.codeweavers.com/compatibility/crossover/adobe-photoshop-cs6 |
 | 【社区】 | CrossOver：Photoshop CC 2019（Will Not Install） | https://www.codeweavers.com/compatibility/crossover/adobe-photoshop-cc-2019 |
 | 【本项目实测·跨软件通用】 | 登录白框 / 虚拟桌面 / 尺寸留余量 / winelib 小工具 / UCRT / 大小写敏感 —— **在 AutoCAD/Origin 上实测，Photoshop 本身未实测**，机制通用但非本产品证据 | 本文档 §5 |
+| 【本项目实测】 | Audition 2025 v25.6.0.097 离线包 + `mudhut install --method offline` 装成（2026-12-08）：32 位判读纠正、mudhut 全流程与 provision 清单、磁盘实测、`.desktop`/XDG 陷阱、无截图验收、授权边界 | 本文档 §6.3–§6.8 |

@@ -111,6 +111,11 @@
       "query": "Krita 的笔刷怎么导入",
       "should_trigger": false,
       "reason": "Krita 有 Linux 原生版"
+    },
+    {
+      "query": "帮我用 Neutron 把 Adobe Audition 2025 的离线包装到 Linux 上",
+      "should_trigger": true,
+      "reason": "Adobe CC 系产品 + Neutron/mudhut 离线安装路径"
     }
   ]
 }

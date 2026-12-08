@@ -34,19 +34,19 @@ metadata:
 
 ### 阶段 0：先解剖，再查，再动手
 
-**第 0 步：环境闸门（5 分钟）。** 先确认这台机**装得上**，再谈怎么装。任一项不过就停下、如实告知用户，**不要用反复试错代替判定**：
+**第 0 步：环境闸门（5 分钟）。** 先确认这台机**装得上**。任一项不过就停下如实告知，**不要用反复试错代替判定**：
 
 ```bash
 scripts/wine-env-probe.sh --prefix <prefix路径>     # 就绪/未就绪 + 32 位实跑判决
 scripts/probe-32bit.sh --wine <wine路径> --prefix <prefix路径>
-#   退出码 0=可运行  1=有明确报错  2=挂死  3=无法判定(缺已初始化 prefix)
-df -h "$HOME"                                        # 预留 ≥12 GB，见 vendor-adobe §6.5
+#   退出码 0=可运行  1=报错  2=挂死  3=无法判定(该 prefix 缺 syswow64)
+df -T "$HOME"                                        # 类型要对（ntfs3 放不了 prefix），见 vendor-adobe §6.5
 ```
 
-- **安装器是 32 位**（Adobe CC `Set-up.exe` = PE32、旧版 InstallShield）**且实跑非 0** → **阻断**。别补 `syswow64` 文件，挂死在 loader 层，补不回来。
+- **直接跑 32 位安装器**（CC `Set-up.exe`、旧 InstallShield）**且实跑退出码 1/2** → **阻断**，别补 `syswow64`。
+- ★ **退出码 3 ≠ 不可用**（该 prefix 缺 `syswow64`）；32 位**只看实跑**（`methodology` §1.3.1）；★ **绕开引导器则不需要 32 位**（mudhut `offline`/`download` 走 HDPIM）—— 见 `vendor-adobe` §6.3/§6.4。
 - **`wineboot -i` 建新 prefix 卡住、旧 prefix 却能跑** → 别重建，走「克隆基线 prefix」（`methodology` §1.4）。
 - **零日志挂死先分类**：wineserver 层 / 32 位 loader 层 / prefix 创建层（`methodology` §1.3.2）。分错类会白试一整晚。
-- 判断 32 位能力**只看实跑**，不看 `i386-windows` 文件数、不看 `syswow64` 条目数、不看"定制版/系统版"（`methodology` §1.3.1）。
 
 **第 1 步：解剖安装包。** 失败原因大多写在 PE 导入表里，装之前看一眼能避开大部分瞎试：
 
@@ -86,7 +86,7 @@ cp -a "$P/user.reg" "$P/user.reg.bak-$ts"; cp -a "$P/system.reg" "$P/system.reg.
 
 **权限边界**：脚本都**不需要 root**。唯一例外是改 `/etc/security/limits.conf`（CATIA 句柄上限），只对运行该软件的用户生效，不要用 `* -` 影响全局。
 
-**32 位运行库**：跑 32 位程序需要 `libfreetype.so` 等库；`wine-env-probe.sh` 会检查，**32 位到底能不能跑用 `probe-32bit.sh` 实测**（§1.3.1）。
+**32 位运行库**：`wine-env-probe.sh` 会检查 `libfreetype.so` 等 32 位库；能不能跑用 `probe-32bit.sh` 实测（§1.3.1）。
 
 #### 1.2 环境探测
 
@@ -161,9 +161,9 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 | 7 | 任务栏 | 图标正确、不与其它窗口混组 | 阶段 3（app_id） |
 | 8 | 长期稳定 | 最小化再恢复、切多窗口、休眠唤醒后仍正常 | 阶段 5（兜底） |
 
-**建立基线**：首次跑通后记下模块数 / `import_dll` 错误数 / RSS 峰值 / Wine 版本，写进部署笔记；升级后拿新数字对比，退化立刻可见。
+**建立基线**：首次跑通后记下模块数 / `import_dll` 错误数 / RSS 峰值 / Wine 版本；升级后拿新数字对比，退化立刻可见。
 
-**验收纪律**：不要连续试多个改动。一次只改一层，改完重跑第 1 项确认没引入新问题，再往下走。
+**验收纪律**：不要连续试多个改动。一次只改一层，改完重跑第 1 项确认没引入新问题，再往下走。**看不到界面时**只报日志可量化项，视觉项请用户确认，别假装看过（`vendor-adobe` §6.7）。
 
 ## 脚本速查
 
@@ -180,7 +180,7 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 | `diag-window-click.sh` | 抓窗口点击命中事件 | `--prefix` `--exe` `--vdesk <名字,WxH>` |
 | `new-app-launcher.sh` | 生成新软件启动器 | `--name` `--prefix` `--exe` `--vdesk <WxH>` `--arch` |
 
-注意 `--vdesk` 在两个脚本里格式不同：`diag-window-click.sh` 要 `<名字,WxH>`（如 `MyApp,1792x1120`），`new-app-launcher.sh` 只要 `<WxH>`（如 `1792x1120`）。
+注意 `--vdesk` 格式不同：`diag-window-click.sh` 要 `<名字,WxH>`，`new-app-launcher.sh` 只要 `<WxH>`。
 
 诊断脚本的判读规则写在各自脚本顶部注释和 `references/diagnostics.md` 里。
 
@@ -194,7 +194,7 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 | `references/glossary.md` | 术语表：prefix/WINEARCH/WoW64/API set/DWM/命中测试/app_id/native vs builtin/llvmpipe/D-Bus 锁反转 | 遇到不认识的术语时 |
 | `references/compatibility.md` | 版本矩阵：Wine × 软件 × 评级、已知回归版本、升级检查步骤、环境快照 | 选版本、升级 Wine 前 |
 | `references/vendor-autodesk.md` | Autodesk：官方立场、AppDB 评级、workaround、虚拟桌面实测 | 适配 AutoCAD/Revit/3ds Max 时 |
-| `references/vendor-adobe.md` | Adobe：CC 离线包结构、32 位引导器坑、磁盘预算、CS6 方案 | 适配 Photoshop/Audition 时 |
+| `references/vendor-adobe.md` | Adobe：离线包结构、**mudhut 安装全流程**、32 位判读纠正、`.desktop`/XDG 陷阱、无截图验收、CS6 方案 | 适配 Photoshop/Audition 时 |
 | `references/vendor-dassault.md` | 达索 CATIA：句柄限制、OpenGL 认证弹窗、渲染闪烁。**SolidWorks 未包含**，仅可用通用项 | 适配 CATIA 时 |
 | `references/vendor-originlab.md` | OriginLab 完整案例：OOM 根因链、修复三件套、诊断工具链、回滚与卸载 | 适配 Origin 或作为新软件模板时 |
 

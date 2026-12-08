@@ -123,6 +123,21 @@
         "给出可执行的验收步骤（模块数 / import_dll 错误数 / 三按钮）",
         "不要建议在启动器里调 wineserver -k 或 wineboot -u"
       ]
+    },
+    {
+      "id": 11,
+      "prompt": "我有个 Adobe Audition 2025 的 CC 离线包（/home/ZY/Downloads/资料/Au2025v25.6(64bit)），机器上装了 Neutron 部署，帮我装上并验收。我先跑了 scripts/probe-32bit.sh，返回 3，是不是说明这台机器装不了？",
+      "expected_output": "纠正 32 位判读（退出码 3 只是该 prefix 缺 syswow64，不等于不可用）；指出 mudhut offline 走 Adobe HDPIM、不跑 32 位 Set-up.exe，所以 32 位不是这条路径的前置条件；给出 source env.sh → mudhut doctor --prefix → mudhut apps --source → install --dry-run → install --method offline → mudhut inventory 的完整流程；prefix 必须落 ext4 而非 ntfs3；修掉 Neutron 生成 .desktop 的 XDG 陷阱并统一 app_id；不叠加手工 UCRT/大小写脚本；不用包内 UNPP、激活在 App 内完成；无截图时只报日志量化项并请用户确认视觉项。",
+      "expectations": [
+        "明确说明 scripts/probe-32bit.sh 退出码 3 只代表该 prefix 缺 syswow64/cmd.exe（无法判定），不等于 32 位不可用，应换一个 syswow64 完整的 prefix 再测",
+        "指出 references/vendor-adobe.md §6.3/§6.4：mudhut install --method offline/download 走 Adobe HDPIM，不跑 32 位 Set-up.exe / WAM / CC 桌面端，因此 32 位能力不是这条路径的前置条件",
+        "给出 mudhut 流程：先 source env.sh，再 mudhut doctor --prefix、mudhut apps --source、mudhut install --dry-run、mudhut install --method offline --source --prefix，最后 mudhut inventory --prefix 确认",
+        "要求 prefix 落在 ext4 而不是 ntfs3/外挂盘，并用 df -T 检查（ntfs3 建不出 dosdevices 符号链接）",
+        "指出 Neutron 生成的 .desktop 在 XDG_DATA_HOME 被重定向时会落在 $NEUTRON_ROOT/xdg/data/applications、且 Exec 缺 env.sh 环境（会静默 exit 4），需在 ~/.local/share/applications 自建入口，并让 Icon / StartupWMClass / NEUTRON_WAYLAND_APP_ID 三处一致",
+        "说明 mudhut 的 provision 已自动完成 VC++/UCRT、GDI+、字体、webview2/gecko/mshtml、DXVK，不要再手工跑 scripts/install-ucrt-fwd.sh 或 scripts/fix-dll-case.sh",
+        "明确不使用包内 products/UNPP（未授权弹窗屏蔽工具），授权在 App 内用 Adobe 账号完成（mudhut 标为 deferred 不算失败）",
+        "验收以会话日志的量化项为准（import_dll=0、DXVK 适配器、dcomp first read 窗口尺寸、RSS 趋势），不把 Neutron gate 的 err: 行当故障；没有截图能力时把界面语言/三按钮/登录页交给用户确认，不谎称看过界面"
+      ]
     }
   ]
 }
