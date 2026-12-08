@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# validate.sh —— 校验本仓库是否符合 Agent Skills 规范与本项目质量门
+#
+# 用法：
+#   ./validate.sh            # 全部检查
+#   ./validate.sh --quick    # 跳过官方 skills-ref（未安装时自动跳过）
+#
+# 检查项：
+#   1. 目录结构与必需文件
+#   2. frontmatter 字段合规（name/description 长度、目录名一致、规范外字段）
+#   3. SKILL.md 规模（< 500 行、body < 5000 tokens）
+#   4. 引用完整性（SKILL.md 引用的文件都存在、引用深度只有一层）
+#   5. 脚本语法（bash -n）与可执行位
+#   6. 官方 skills-ref 校验器（若已安装）
+#
+# 退出码：0 全部通过；1 有失败项
+
+set -uo pipefail
+
+SKILL_NAME="wine-pro-app-adapter"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+QUICK=0
+[[ "${1:-}" == "--quick" ]] && QUICK=1
+
+PASS=0
+FAIL=0
+ok()   { printf '  ✅ %s\n' "$*"; PASS=$((PASS+1)); }
+bad()  { printf '  ❌ %s\n' "$*" >&2; FAIL=$((FAIL+1)); }
+warn() { printf '  ⚠️  %s\n' "$*" >&2; }
+head_() { printf '\n== %s ==\n' "$*"; }
+
+# ---------------------------------------------------------------- 1. 结构
+head_ "1. 目录结构"
+for f in SKILL.md README.md AGENTS.md LICENSE install.sh; do
+    [[ -f "$ROOT/$f" ]] && ok "$f 存在" || bad "$f 缺失"
+done
+for d in references scripts; do
+    [[ -d "$ROOT/$d" ]] && ok "$d/ 存在" || bad "$d/ 缺失"
+done
+
+# ---------------------------------------------------------------- 2-4. Python 检查
+head_ "2-4. frontmatter / 规模 / 引用完整性"
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$ROOT" "$SKILL_NAME" <<'PY'
+import re, sys, os, glob
+
+root, skill_name = sys.argv[1], sys.argv[2]
+p = os.path.join(root, 'SKILL.md')
+t = open(p, encoding='utf-8').read()
+
+fails, warns, oks = [], [], []
+
+# --- frontmatter
+m = re.match(r'^---\n(.*?)\n---\n(.*)$', t, re.S)
+if not m:
+    print('  ❌ SKILL.md 缺少 YAML frontmatter')
+    sys.exit(1)
+fm, body = m.group(1), m.group(2)
+
+ALLOWED = {'name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'}
+fields = set(re.findall(r'^([a-z][a-z0-9_-]*):', fm, re.M))
+extra = fields - ALLOWED
+if extra:
+    fails.append(f'frontmatter 含规范外字段: {sorted(extra)}（官方 skills-ref 会拒绝）')
+else:
+    oks.append('frontmatter 字段全部合规')
+
+for req in ('name', 'description'):
+    if req not in fields:
+        fails.append(f'缺少必需字段 {req}')
+
+def field(key):
+    mm = re.search(rf'^{key}:\s*(.+?)(?=\n[a-z][a-z0-9_-]*:|\Z)', fm, re.S | re.M)
+    return mm.group(1).strip() if mm else ''
+
+name = field('name')
+desc = field('description')
+compat = field('compatibility')
+
+if name == skill_name == os.path.basename(root):
+    oks.append(f'name 与目录名一致 ({name})')
+else:
+    fails.append(f"name '{name}' 与目录名 '{os.path.basename(root)}' 不一致")
+
+if not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name or 'x'):
+    fails.append(f"name '{name}' 不符合命名约束（小写字母数字连字符，不以连字符开头/结尾，无连续连字符）")
+elif len(name) > 64:
+    fails.append(f'name 超长 ({len(name)} > 64)')
+else:
+    oks.append('name 命名合规')
+
+if 1 <= len(desc) <= 1024:
+    oks.append(f'description 长度合规 ({len(desc)}/1024)')
+else:
+    fails.append(f'description 长度 {len(desc)} 超出 1-1024')
+
+if compat and len(compat) > 500:
+    fails.append(f'compatibility 长度 {len(compat)} 超出 500')
+elif compat:
+    oks.append(f'compatibility 长度合规 ({len(compat)}/500)')
+
+# --- 规模
+lines = len(t.splitlines())
+if lines < 500:
+    oks.append(f'SKILL.md {lines} 行 (< 500)')
+else:
+    warns.append(f'SKILL.md {lines} 行，建议 < 500，把细节移入 references/')
+
+cjk = len(re.findall(r'[\u4e00-\u9fff]', body))
+ascii_alnum = len(re.findall(r'[a-zA-Z0-9]', body))
+ws = len(re.findall(r'\s', body))
+punct = len(body) - cjk - ascii_alnum - ws
+est = int(cjk * 1.2 + ascii_alnum * 0.28 + punct * 0.5)
+if est < 5000:
+    oks.append(f'body 约 {est} tokens (< 5000)')
+else:
+    warns.append(f'body 约 {est} tokens，建议 < 5000')
+
+# --- 引用完整性
+refs = set(re.findall(r'`((?:references|scripts|assets)/[^`]+)`', body))
+missing = [r for r in refs if not os.path.exists(os.path.join(root, r)) and '*' not in r]
+if missing:
+    fails.append(f'SKILL.md 引用了不存在的文件: {missing}')
+else:
+    oks.append(f'SKILL.md 引用的 {len(refs)} 个路径全部存在')
+
+# 引用深度：references/ 之间不应互相引用（规范建议保持一层）
+deep = []
+for f in sorted(glob.glob(os.path.join(root, 'references', '*.md'))):
+    inner = set(re.findall(r'`(references/[^`]+)`', open(f, encoding='utf-8').read()))
+    inner = {x for x in inner if '*' not in x}
+    if inner:
+        deep.append(f'{os.path.basename(f)} -> {sorted(inner)}')
+if deep:
+    warns.append('references 之间存在互相引用（规范建议保持一层深度）: ' + '; '.join(deep))
+else:
+    oks.append('references 之间无深层引用链')
+
+for o in oks:   print(f'  ✅ {o}')
+for w in warns: print(f'  ⚠️  {w}', file=sys.stderr)
+for f in fails: print(f'  ❌ {f}', file=sys.stderr)
+
+sys.exit(1 if fails else 0)
+PY
+    if [ $? -eq 0 ]; then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); fi
+else
+    warn "无 python3，跳过 frontmatter / 规模 / 引用检查"
+fi
+
+# ---------------------------------------------------------------- 5. 脚本
+head_ "5. 脚本语法与权限"
+shopt -s nullglob
+for f in "$ROOT"/scripts/*.sh "$ROOT"/*.sh; do
+    [[ -f "$f" ]] || continue
+    base="$(basename "$f")"
+    if bash -n "$f" 2>/dev/null; then
+        ok "$base 语法正确"
+    else
+        bad "$base 语法错误"
+        bash -n "$f" 2>&1 | head -3 | sed 's/^/      /' >&2
+    fi
+    [[ -x "$f" ]] || warn "$base 没有可执行位"
+    # 硬性规则：不允许 set -e（本项目踩过静默退出的坑）
+    if grep -qE '^[[:space:]]*set -[a-z]*e' "$f"; then
+        bad "$base 使用了 set -e（本项目要求 set -uo pipefail，见 SKILL.md 原则）"
+    fi
+done
+shopt -u nullglob
+
+# ---------------------------------------------------------------- 6. 官方校验器
+head_ "6. 官方 skills-ref 校验器"
+if [ "$QUICK" -eq 1 ]; then
+    warn "已跳过（--quick）"
+elif python3 -c "import skills_ref" 2>/dev/null; then
+    out=$(python3 -c "
+from skills_ref.cli import main
+import sys
+sys.argv=['skills-ref','validate','$ROOT']
+try: main()
+except SystemExit as e: sys.exit(e.code or 0)
+" 2>&1)
+    rc=$?
+    if [ $rc -eq 0 ]; then
+        ok "skills-ref validate 通过"
+    else
+        bad "skills-ref validate 失败:"
+        printf '%s\n' "$out" | sed 's/^/      /' >&2
+    fi
+else
+    warn "未安装 skills-ref（pip install skills-ref），跳过官方校验"
+fi
+
+# ---------------------------------------------------------------- 汇总
+printf '\n== 汇总 ==\n'
+printf '  通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ] && { printf '  ✅ 全部通过\n'; exit 0; } || { printf '  ❌ 存在失败项\n'; exit 1; }

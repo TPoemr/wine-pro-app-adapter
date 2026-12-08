@@ -1,5 +1,8 @@
 # Wine 通用安装与适配方法论
 
+> **本文档定位**：Wine 通用安装与适配方法论（构建选择 / prefix 管理 / 运行库 / DLL override / 图形栈 / 安全边界），**跨软件通用**。
+> 排查具体故障（崩溃、死锁、OOM、locale、窗口异常）请看本 skill 的 `diagnostics.md`；各厂商专属细节（路径、注册表键、安装器绕法）请看本 skill 的 `vendor-<厂商>.md`。
+
 > 适用范围：在 Linux 上用 Wine 运行 Windows 专业软件（Autodesk / Adobe / Dassault / OriginLab 等）。
 > 来源标注：【官方】= Wine 官方文档 / man page；【社区】= 社区经验或本项目实测。
 
@@ -9,6 +12,48 @@
 - WineHQ Wiki（已知问题）：https://wiki.winehq.org/Known_Issues
 - Wine-Staging：https://wiki.winehq.org/Wine-Staging
 - ArchWiki 中文 Wine：https://wiki.archlinuxcn.org/zh-cn/Wine
+
+---
+
+## 目录
+
+- [1. 构建选择](#1-构建选择)
+  - [1.1 四条线的定位差异](#11-四条线的定位差异)
+  - [1.2 选型判据（按顺序判断，命中即停）](#12-选型判据按顺序判断命中即停)
+- [2. prefix 管理](#2-prefix-管理)
+  - [2.1 WINEPREFIX](#21-wineprefix)
+  - [2.2 WINEARCH=win64 | win32](#22-winearchwin64--win32)
+  - [2.3 wineboot -u](#23-wineboot--u)
+  - [2.4 一应用一 prefix 原则](#24-一应用一-prefix-原则)
+  - [2.5 prefix 不兼容旧版 Wine 的坑](#25-prefix-不兼容旧版-wine-的坑)
+- [3. 运行库与 winetricks](#3-运行库与-winetricks)
+  - [3.1 常用 verb 一览](#31-常用-verb-一览)
+  - [3.2 「报什么装什么」原则](#32-报什么装什么原则)
+  - [3.3 winetricks 基本用法](#33-winetricks-基本用法)
+  - [3.4 修坏 prefix 的急救：`winetricks alldlls=default`](#34-修坏-prefix-的急救winetricks-alldllsdefault)
+- [4. DLL override 两套语法（★ 最关键的坑）](#4-dll-override-两套语法-最关键的坑)
+  - [4.1 语法对照表](#41-语法对照表)
+  - [4.2 环境变量 `WINEDLLOVERRIDES`（单字符语法）](#42-环境变量-winedlloverrides单字符语法)
+  - [4.3 注册表 `HKCU\Software\Wine\DllOverrides`（全单词语法）](#43-注册表-hkcusoftwarewinedlloverrides全单词语法)
+  - [4.4 决策：什么时候用哪一套](#44-决策什么时候用哪一套)
+- [4.5 UCRT / `api-ms-win-crt-*` 转发器（★ 第 1 层 VC++ 运行库）](#45-ucrt--api-ms-win-crt--转发器-第-1-层-vc-运行库)
+  - [4.5.1 根因：Wine 的 ntdll 不含 API set 映射](#451-根因wine-的-ntdll-不含-api-set-映射)
+  - [4.5.2 缺失时的级联失败链](#452-缺失时的级联失败链)
+  - [4.5.3 修复方式](#453-修复方式)
+  - [4.5.4 依据](#454-依据)
+- [5. 图形栈](#5-图形栈)
+  - [5.1 显示后端：X11 vs Wayland](#51-显示后端x11-vs-wayland)
+  - [5.2 三档渲染器与 `WINE_D3D_CONFIG`](#52-三档渲染器与-wine_d3d_config)
+  - [5.3 DXVK / VKD3D 依赖 Vulkan 驱动](#53-dxvk--vkd3d-依赖-vulkan-驱动)
+- [6. 社区工具](#6-社区工具)
+  - [6.1 各工具解决什么问题](#61-各工具解决什么问题)
+  - [6.2 选型顺序（★ 按此顺序考虑，别跳）](#62-选型顺序-按此顺序考虑别跳)
+  - [6.3 命令行基线（推荐做法）](#63-命令行基线推荐做法)
+- [7. 安全边界](#7-安全边界)
+  - [7.1 风险清单](#71-风险清单)
+  - [7.2 实际可用的缓解措施（★ 都不是沙盒，只是降低暴露面）](#72-实际可用的缓解措施-都不是沙盒只是降低暴露面)
+  - [7.3 明确的行为准则](#73-明确的行为准则)
+- [附：快速检查清单](#附快速检查清单)
 
 ---
 
@@ -130,7 +175,8 @@ WINEPREFIX=$HOME/wineprefixes/app wineboot -u
 ★ ★ **警告：在带 patched natives 的定制 Wine prefix 上禁止执行 `wineboot -u`。**
 `wineboot -u` 在**标准 Wine prefix 上是常规操作**（首次初始化、升级 Wine 后同步 prefix 都靠它）。但在 **Neutron 等定制 Wine 的 prefix 上绝对不要跑**——它会 **revert 掉定制 Wine 的 patched natives（dwrite / dcomp / dxcore）**，把已经调好的图形栈退回原状，之前的所有适配工作全部白费，而且症状往往表现为"突然又黑屏/又卡"，很难联想到是 `wineboot -u` 干的。
 **判据**：先确认你的 Wine 是不是定制构建（`wine --version` 看是否带定制标识、是否有 patched natives）。**只要是定制 Wine，就跳过 `wineboot -u`，改用该定制 Wine 自己的 prefix 重建/同步流程。**
-详见 `vendor-originlab.md` §5.3.3。
+
+★ **任何"更新 prefix"的操作都要先确认定制 Wine 的补丁还在**（例如用 `WINEDEBUG=+loaddll` 确认 `dwrite` / `dcomp` / `dxcore` 加载的是 native patched 版本，而不是被 revert 后的 builtin）。
 
 ### 2.4 一应用一 prefix 原则
 
@@ -180,7 +226,7 @@ cp -a "$HOME/wineprefixes/app" "$HOME/wineprefixes/app-test"
 
 ★ 克隆 prefix 后**必须**再 `wineboot -u` 一次，否则 wineserver 会因为缓存的路径/状态不一致而行为异常。
 
-★ ★ **警告：这一条只适用于标准 Wine prefix。** 在 **Neutron 等带 patched natives 的定制 Wine prefix 上禁止执行 `wineboot -u`**——它会 revert 掉定制 Wine 的 patched natives（dwrite / dcomp / dxcore），导致图形栈退回原状、之前工作白费。定制 Wine 的 prefix 克隆后请按该定制 Wine 的流程同步，**不要**跑 `wineboot -u`。详见 `vendor-originlab.md` §5.3.3。
+★ ★ **警告：这一条只适用于标准 Wine prefix。** 在 **Neutron 等带 patched natives 的定制 Wine prefix 上禁止执行 `wineboot -u`**——它会 revert 掉定制 Wine 的 patched natives（dwrite / dcomp / dxcore），导致图形栈退回原状、之前工作白费。定制 Wine 的 prefix 克隆后请按该定制 Wine 的流程同步，**不要**跑 `wineboot -u`。
 
 ---
 
@@ -436,7 +482,24 @@ WINEPREFIX=$HOME/wineprefixes/app WINEDEBUG=+loaddll wine app.exe 2>&1 | grep -i
 
 ## 4.5 UCRT / `api-ms-win-crt-*` 转发器（★ 第 1 层 VC++ 运行库）
 
-★ **这是所有现代专业软件（AutoCAD / Origin / CATIA / Adobe）最先该排查的一层。** 症状往往不是"报缺 DLL"，而是**启动卡死或内存线性暴涨直到 OOM**（见 diagnostics.md §6），非常容易被误诊成图形栈问题。
+★ **这是所有现代专业软件（AutoCAD / Origin / CATIA / Adobe）最先该排查的一层。** 症状往往不是"报缺 DLL"，而是**启动卡死或内存线性暴涨直到 OOM**，非常容易被误诊成图形栈问题。
+
+**典型判据**（三条同时成立基本可确诊）：
+
+```bash
+# 1) 同一个 DLL 被加载超过 1 次（正常只加载一次）——★ 最强的判据
+WINEPREFIX=$HOME/wineprefixes/app WINEDEBUG=+loaddll wine app.exe 2>app.log
+grep -oE 'Loaded L"[^"]+"' app.log | sort | uniq -c | sort -rn | head -20
+#   出现次数 > 1 的就是嫌疑犯
+
+# 2) import_dll 错误数量巨大
+grep -c 'err:module:import_dll' app.log        # 正常应为 0
+
+# 3) RSS 按固定速率线性增长（每次采样增量都接近正值）直到被 OOM killer 杀死
+while :; do ps -o rss= -C app.exe | tr -d ' '; sleep 2; done
+```
+
+★ 注意第 3 条的判读：**增量稳定为正且数值接近 → 线性泄漏（某个子系统反复初始化）**；增量有正有负、整体缓慢增长 → 正常缓存增长；某一次突然 +2000MB → 一次性大分配（可能是正常加载大模型/大文件）。
 
 ### 4.5.1 根因：Wine 的 ntdll 不含 API set 映射
 
@@ -468,21 +531,73 @@ api-ms-win-crt-* 转发器缺失
           → 内存线性暴涨，直到被 OOM killer 杀死
 ```
 
-★ **关键判据**：`WINEDEBUG=+loaddll` 下**同一个 DLL 被加载超过 1 次**（正常只加载一次），且 `err:module:import_dll` 错误数量巨大。详见 diagnostics.md §6。
+★ **关键判据**：`WINEDEBUG=+loaddll` 下**同一个 DLL 被加载超过 1 次**（正常只加载一次），且 `err:module:import_dll` 错误数量巨大（排查命令见 §4.5 开头的三条判据）。
 
 ### 4.5.3 修复方式
 
 **从微软官方 `vc_redist` 的 `a10` cab 里提取转发器，装进 prefix，并在注册表 `DllOverrides` 设 `native,builtin`。**
 
+**完整可执行步骤：**
+
 ```bash
-# 注册表语法（★ 注意：环境变量里写 native,builtin 是无效的，见 §4.1）
-WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides' \
-  /v vcruntime140 /t REG_SZ /d 'native,builtin' /f
+# 1) 拿微软官方 redist（https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist）
+#    需要 vc_redist.x64.exe 与 vc_redist.x86.exe 两个
+mkdir -p /tmp/vcfix && cd /tmp/vcfix
+
+# 2) 用 7z 剥出 cab
+7z x vc_redist.x64.exe -o x64_raw
+7z x vc_redist.x86.exe -o x86_raw
+
+# 3) 找到并解开 a10 cab（api-ms-win-* 转发器 + VC++ DLL 都在这个 cab 里）
+find . -name 'a10*' -o -name '*.cab'
+7z x x64_raw/a10 -o x64_dll
+7z x x86_raw/a10 -o x86_dll
+
+# 4) ★ cab 内文件名用下划线，必须改回连字符名，否则 Windows API set 解析不到
+#    api_ms_win_crt_X_l1_1_0.dll → api-ms-win-crt-X-l1-1-0.dll
+cd x64_dll && for f in api_ms_win_*.dll; do
+  new="$(echo "$f" | tr '_' '-')"
+  [ "$f" != "$new" ] && mv -v "$f" "$new"
+done
+cd ../x86_dll && for f in api_ms_win_*.dll; do
+  new="$(echo "$f" | tr '_' '-')"
+  [ "$f" != "$new" ] && mv -v "$f" "$new"
+done
+
+# 5) 拷进 prefix：x64 进 system32，x86 进 syswow64
+PFX="$HOME/wineprefixes/app"
+cp /tmp/vcfix/x64_dll/*.dll "$PFX/drive_c/windows/system32/"
+cp /tmp/vcfix/x86_dll/*.dll "$PFX/drive_c/windows/syswow64/"
+
+# 6) 用注册表语法设 native,builtin（★ 环境变量里写 native,builtin 无效，见 §4.1）
+for dll in vcruntime140 msvcp140 ucrtbase mfc140u; do
+  WINEPREFIX=$PFX wine reg add 'HKCU\Software\Wine\DllOverrides' \
+    /v "$dll" /t REG_SZ /d 'native,builtin' /f
+done
+# api-ms-win-* 系列按需逐个加 native,builtin
+
+# 7) 验证：import_dll 错误数应降到 0
+WINEPREFIX=$PFX WINEDEBUG=+loaddll wine app.exe 2>app.log
+grep -c 'err:module:import_dll' app.log        # 期望：0
 ```
 
-**完整步骤（cab 提取、改名、拷贝、override）详见 `vendor-originlab.md` §5；自动化脚本见 `scripts/install-ucrt-fwd.sh`。**
+★ **ext4 大小写敏感的额外坑**：从 Windows 搬过来的目录里，程序可能按**大写**名字找 DLL（`VCRUNTIME140.dll`），而你装进去的是小写名。补一层**硬链接**（不占额外空间、内容永远一致）：
 
-★ **不要用环境变量写 `vcruntime140=n`**——强制 native 之后失去 builtin 兜底，只要有一个转发器不到位就直接硬失败，反而死得更早（见 `vendor-originlab.md` §5.3.2）。
+```bash
+for dir in "$PFX/drive_c/windows/system32" "$PFX/drive_c/windows/syswow64"; do
+  cd "$dir" || continue
+  for lower in vcruntime140 msvcp140 msvcp140_1 msvcp140_2 vcruntime140_1 \
+               vcruntime140_threads concrt140 mfc140u mfc140 mfc140chs \
+               ucrtbase msvcr100 msvcp100 mfc100u; do
+    up="$(echo "$lower" | tr '[:lower:]' '[:upper:]').dll"
+    if [ -f "$lower.dll" ] && [ ! -e "$up" ]; then ln -v "$lower.dll" "$up"; fi
+  done
+done
+```
+
+**自动化脚本见本 skill 的 `scripts/install-ucrt-fwd.sh`（可重复、可校验，推荐优先用）。**
+
+★ **不要用环境变量写 `vcruntime140=n`**——强制 native 之后失去 builtin 兜底，只要有一个转发器不到位就直接硬失败，连"重试"的机会都没有，反而死得更早（【本项目实测】模块数比完全不修还少）。
 
 ### 4.5.4 依据
 
@@ -659,8 +774,10 @@ WINEPREFIX=$HOME/wineprefixes/app wine reg add 'HKCU\Software\Wine\DllOverrides'
 #   ~/bin/<app>.sh                 启动脚本
 
 # 启动脚本骨架（★ 注意：写 set -uo pipefail，不要写 set -euo pipefail）
-#   原因：set -e 下 pgrep / grep 等命令"无匹配"返回 1 会让脚本静默退出，
-#   表现为"应用打不开且无任何日志"。详见 diagnostics.md §8
+#   原因：set -e 下 pgrep / grep 等"探测类"命令在无匹配时返回 1，会让脚本静默退出，
+#   表现为"应用打不开且无任何日志"，极难定位。
+#   修法：给探测类命令加保护，如 `pgrep -f app.exe || true`，或干脆不写 set -e。
+#   排查：bash -x ~/bin/app.sh 2>&1 | tail -30 —— 追踪戛然而止的那一行就是凶手。
 cat > ~/bin/app.sh <<'EOF'
 #!/usr/bin/env bash
 export WINEPREFIX="$HOME/wineprefixes/app"

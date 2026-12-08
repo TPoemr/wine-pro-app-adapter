@@ -1,0 +1,77 @@
+# Changelog
+
+本项目的所有重要变更记录在此文件。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [2.0.0] - 2026-12-08
+
+**主题：从 WorkBuddy 专用 skill 升级为跨 agent 通用的专业 skill。**
+
+### 新增
+
+- **跨 agent 支持（核心变更）**
+  - `SKILL.md` frontmatter 严格遵循 [Agent Skills 开放标准](https://agentskills.io/specification)：仅用 `name`/`description`/`license`/`compatibility`/`metadata`，通过官方 `skills-ref validate` 校验
+  - 新增 `AGENTS.md`：面向 Codex、Cursor、Windsurf、Gemini CLI、Aider、Zed、GitHub Copilot coding agent、RooCode、goose、Amp、Junie、Devin 等 20+ agent 的项目级入口
+  - 新增 `install.sh`：一键安装到 Claude Code / WorkBuddy / 项目级 / 任意 AGENTS.md 目录
+  - 项目级安装生成 thin shim 适配层：`.agents/skills/`（最大公约数目录）+ `.claude/skills/` symlink + `.cursor/rules/*.mdc` + `.github/copilot-instructions.md` + `GEMINI.md` + `.clinerules/` + `.aider.conf.yml`
+  - WorkBuddy 专属的 `agent_created: true` 改为安装时注入，仓库保持规范纯净
+
+- **`references/glossary.md`**：术语表，覆盖 prefix / WINEARCH / WoW64 / API set 转发器 / DWM / 命中测试 / app_id / native vs builtin / llvmpipe / D-Bus 锁反转等 30 余个术语，每条含"为什么它会导致问题"
+
+- **`references/compatibility.md`**：版本兼容性矩阵
+  - Wine 版本 × 软件版本 × 评级（AutoCAD / Photoshop / CATIA / Origin 四家）
+  - 已知回归版本清单（Wine 1.1.19–1.1.23、10.0、10.11/10.12 等）
+  - 升级 Wine 前的 6 步检查流程
+  - 本 skill 验证过的环境快照
+
+- **`validate.sh`**：仓库自带质量门，检查目录结构、frontmatter 合规、SKILL.md 规模、引用完整性、脚本语法（含禁止 `set -e`）、官方 skills-ref
+
+- **SKILL.md 新增章节**
+  - **阶段 1.0 备份与回滚**：任何写 prefix 操作前的冷备流程（此前完全缺失，是最高风险缺口）
+  - **阶段 1.1 前置依赖检查**：必需工具清单、发行版安装命令、权限边界（脚本不需要 root）
+  - **阶段 5 可执行验收清单**：8 项检查，每项含量化判据与"未达标回退到哪一阶段"，取代原先的自然语言描述
+  - **关键原则分组**：执行边界 / 脚本纪律 / 验证纪律 / 知识可信度四组共 10 条
+
+### 变更
+
+- `description` 增加负向边界（`Do NOT use for...`）与检索术语（winetricks、WoW64、AppDB、Wine prefix），提升触发准确性
+- 五层关卡表的"详见"列精确到章节号（如 `methodology.md §4.5`），避免 agent 读取整份 777/1299 行文档
+- `references/vendor-originlab.md` 新增「回滚与卸载」章节：备份、恢复 override、回滚转发器、删除硬链接、彻底重置（含 `wineboot -u` 破坏性警告）
+- `references/vendor-dassault.md` 修正 `nofile 3000` → `16384`（原值不足）、维基链接域名、补充 SolidWorks 未覆盖说明
+- `references/methodology.md` 修正 `n`/`b` 定义写反、新增 §4.5 UCRT 转发器、`wineboot -u` 加破坏性警告
+- `references/diagnostics.md` 新增 §13 窗口诊断、§6 补 UCRT 根因
+- 脚本 `nb` 非法 override 语法残留修正为 `n,b`
+- `new-app-launcher.sh` 新增 `--arch` 参数（此前硬编码 `win64`，对 32 位软件是错误指导）；找不到 `wine-nobus` 时改为显式告警（此前静默裸跑，第 5 层保护失效无提示）
+
+### 修复
+
+- `wine-env-probe.sh --quiet` 失效（此前仍输出全部 8 节）
+- `install-ucrt-fwd.sh` 对未初始化 prefix 返回 0（应为 1）
+- `vendor-originlab.md` 示例脚本中 `set -euo pipefail` 与无保护 `cd` 的自杀模式
+
+## [1.0.0] - 2026-12-08
+
+### 新增
+
+- 首个版本，WorkBuddy Skill 形态
+- SKILL.md：五层适配关卡（prefix 与运行库 / 图形栈 / 窗口与 DWM / 会话与输入 / 稳定性兜底）、症状速查表、9 条关键原则
+- `references/methodology.md`（777 行）：构建选择、prefix 管理、winetricks、DLL override 两套语法、图形栈、社区工具、安全边界
+- `references/diagnostics.md`（1299 行）：WINEDEBUG 语法、错误码、死锁、崩溃分析、无 ptrace 线程快照、OOM、DLL 日志判读、脚本静默退出、陈旧 socket、locale、D-Bus 锁反转、重建 prefix、窗口诊断
+- `references/vendor-autodesk.md` / `vendor-adobe.md` / `vendor-dassault.md` / `vendor-originlab.md`
+- `scripts/` 8 个通用化脚本：`wine-env-probe.sh`、`install-ucrt-fwd.sh`、`fix-dll-case.sh`、`wine-nobus.sh`、`diag-dll-load.sh`、`diag-thread-stack.sh`、`diag-window-click.sh`、`new-app-launcher.sh`
+- `README.md`、`LICENSE`（MIT）
+
+### 背景
+
+本项目源自两次完整的实战适配，而非理论整理：
+
+- **Origin 2025b OOM**：`import_dll` 错误 13,175 → 0，加载模块 40 → 116，RSS 10.4 GiB → 533 MiB
+- **AutoCAD 2025**：自绘标题栏三按钮恢复、还原按钮一次生效
+
+---
+
+## 版本号约定
+
+- **主版本号**：破坏性变更（目录结构、frontmatter 字段、脚本参数不兼容）
+- **次版本号**：新增文档、脚本、参考章节
+- **修订号**：修正错误、更新版本矩阵数据、措辞改进

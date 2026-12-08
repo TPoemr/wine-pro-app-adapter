@@ -1,10 +1,19 @@
 # wine-pro-app-adapter
 
-**Linux 上用 Wine 适配 Windows 专业软件的 AI Agent Skill**
-A WorkBuddy Skill for adapting Windows professional software (CAD / CAE / creative suites) to Linux via Wine.
+**Linux 上用 Wine 适配 Windows 专业软件的 AI Agent Skill** — 遵循 [Agent Skills 开放标准](https://agentskills.io)，可被 Claude Code、Codex、Cursor、Copilot、Gemini CLI、Windsurf、Aider 等 20+ agent 直接加载。
 
 > 让 AutoCAD、Photoshop、CATIA、Origin 这类没有 Linux 原生版的专业软件，在 Linux 上真正"能用"而不仅仅是"能装"。
 > Make AutoCAD, Photoshop, CATIA, Origin truly *usable* on Linux — not just installable.
+
+[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-brightgreen)](https://agentskills.io)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
+**支持的 agent**（`install.sh` 自动适配目录）：
+
+| 类别 | Agent |
+|---|---|
+| Agent Skills 标准 | Claude Code、WorkBuddy、ChatGPT/Codex、Gemini CLI、GitHub Copilot、VS Code、Cursor、OpenCode、Roo Code、Kiro、Junie、Amp、goose、Factory 等 |
+| AGENTS.md 生态 | 上述全部 + Windsurf/Devin、Zed、Aider、Cline、Warp、Jules、Semgrep、Augment Code 等（60k+ 项目采用） |
 
 ---
 
@@ -56,32 +65,69 @@ A WorkBuddy Skill for adapting Windows professional software (CAD / CAE / creati
 
 ## 快速开始 / Quick Start
 
-### 作为 WorkBuddy Skill 安装
+### 一键安装（推荐）
 
 ```bash
-# 方式一：解压 zip 到用户级 skill 目录
-unzip wine-pro-app-adapter.zip -d ~/.workbuddy/skills/
+git clone https://github.com/TPoemr/wine-pro-app-adapter.git
+cd wine-pro-app-adapter
 
-# 方式二：直接克隆
-git clone https://github.com/TPoemr/wine-pro-app-adapter.git \
-    ~/.workbuddy/skills/wine-pro-app-adapter
+./install.sh --list                 # 看本机探测到哪些 agent、各自路径
+./install.sh                        # 自动装到探测到的所有 agent
+./install.sh --agent claude         # 只装 Claude Code（~/.claude/skills/）
+./install.sh --agent workbuddy      # 只装 WorkBuddy（自动注入 agent_created）
+./install.sh --agent project        # 装到当前项目（生成全套适配层）
+./install.sh --agent agentsmd ~/x   # 在指定目录放 AGENTS.md
+./install.sh --uninstall            # 卸载
 ```
 
-安装后在 WorkBuddy 里直接说需求即可触发，例如：
+`--agent project` 会生成完整的跨 agent 适配层（thin shim，不复制正文）：
+
+```
+.agents/skills/wine-pro-app-adapter/   # 核心副本（Codex/Gemini/Cursor/Copilot/VS Code/OpenCode 通用）
+.claude/skills/wine-pro-app-adapter -> ../../.agents/skills/...   # symlink（Claude Code 唯一不读 .agents/）
+.cursor/rules/wine-pro-app-adapter.mdc
+.github/copilot-instructions.md
+GEMINI.md
+.clinerules/wine-pro-app-adapter.md
+.aider.conf.yml
+AGENTS.md                              # Codex/Windsurf/Zed/Amp/Cline 等 20+ agent
+```
+
+### 手动安装（各 agent）
+
+| Agent | 位置 | 说明 |
+|---|---|---|
+| Claude Code | `~/.claude/skills/<name>/` 或 `.claude/skills/` | 项目级或个人级 |
+| WorkBuddy | `~/.workbuddy/skills/<name>/` | 需 frontmatter 带 `agent_created: true`（`install.sh` 自动注入） |
+| Codex / Gemini CLI / Cursor / Copilot / VS Code / OpenCode | `.agents/skills/<name>/` | 最大公约数目录，一份通吃 |
+| 其它（Windsurf/Zed/Aider/Cline/Warp/Jules…） | `AGENTS.md` | 把本仓库的 `AGENTS.md` 放到项目根 |
+
+### 触发示例
+
+装好后对 agent 说：
 
 - "帮我把 SolidWorks 装到 Linux 上"
 - "Origin 启动就 OOM，内存涨到 10 个 G"
 - "AutoCAD 窗口没有最小化关闭按钮"
 - "Wine 程序永远卡在正在初始化"
 
+### 跨 agent 兼容是怎么做到的
+
+1. **核心层**：`SKILL.md` 只用 Agent Skills 标准规定的字段（`name`/`description`/`license`/`compatibility`/`metadata`），通过官方 `skills-ref validate`。**零 vendor 特有字段**——这不是洁癖，是保证可移植性的前提。
+2. **分发层**：主放 `.agents/skills/`，Claude Code 用 symlink 覆盖。
+3. **适配层**：`AGENTS.md` + 各 agent 的规则文件只写**一行 redirect**，绝不复制正文（约 30 行适配层 vs 复制 6000 行正文）。
+4. **WorkBuddy 特例**：它要求 `agent_created: true`，而这个字段会被官方校验器拒绝——所以仓库保持纯净，由 `install.sh` 安装时注入。
+
 ### 对 AI Agent 的使用说明
 
 Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
 
-1. **SKILL.md**（~180 行）——五层关卡、症状速查表、脚本清单。排查问题从这里开始。
+1. **SKILL.md**（~237 行）——五层关卡、症状速查表、备份回滚、前置检查、可执行验收清单、脚本清单。排查问题从这里开始。
 2. **references/**——按需深入：
-   - `methodology.md`：Wine 通用方法论（构建选择、prefix、winetricks、override 语法、图形栈）
-   - `diagnostics.md`：症状 → 根因 → 处置诊断手册（12 类故障）
+   - `methodology.md`：Wine 通用方法论（构建选择、prefix、winetricks、override 语法、图形栈、安全边界）
+   - `diagnostics.md`：症状 → 根因 → 处置诊断手册（13 类故障）
+   - `glossary.md`：术语表（prefix/WINEARCH/WoW64/DWM/命中测试/app_id/native vs builtin…）
+   - `compatibility.md`：版本矩阵（Wine × 软件 × 评级、已知回归、升级检查步骤）
    - `vendor-*.md`：Autodesk / Adobe / Dassault / OriginLab 四家专项知识
 3. **scripts/**——8 个可直接执行的通用化脚本，无需加载进上下文。
 
@@ -93,14 +139,22 @@ Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
 
 ```
 wine-pro-app-adapter/
-├── SKILL.md                        # Skill 入口：五层关卡 + 症状表 + 工作流
+├── SKILL.md                        # Skill 入口（Agent Skills 标准，237 行）
+├── AGENTS.md                       # 跨 agent 入口（Codex/Cursor/Gemini/Copilot/Aider/Zed…）
+├── README.md                       # 给人看的说明
+├── CHANGELOG.md                    # 版本变更记录
+├── LICENSE                         # MIT
+├── install.sh                      # 一键安装到各 agent（自动注入 WorkBuddy 字段）
+├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验
 ├── references/
-│   ├── methodology.md              # Wine 通用方法论（777 行）
-│   ├── diagnostics.md              # 故障诊断手册（1299 行）
+│   ├── methodology.md              # Wine 通用方法论（894 行）
+│   ├── diagnostics.md              # 故障诊断手册（1429 行）
+│   ├── glossary.md                 # 术语表
+│   ├── compatibility.md            # 版本兼容性矩阵
 │   ├── vendor-autodesk.md          # AutoCAD/Revit/3ds Max 专项
 │   ├── vendor-adobe.md             # Photoshop/Illustrator 专项
 │   ├── vendor-dassault.md          # CATIA 专项（SolidWorks 见文档内说明）
-│   └── vendor-originlab.md         # Origin 完整实战案例（775 行，最佳模板）
+│   └── vendor-originlab.md         # Origin 完整实战案例（最佳模板 + 回滚章节）
 └── scripts/
     ├── wine-env-probe.sh           # 环境探测与就绪检查
     ├── install-ucrt-fwd.sh         # 安装 UCRT API-set 转发器（OOM 根治）
@@ -203,8 +257,23 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 - **厂商官方不支持**：Autodesk 官方声明 Wine 不在支持范围；Adobe/Dassault 从未提供 Linux 桌面版。本 skill 能让软件跑起来，但不等于有稳定性保证。
 - **vendor 文档只覆盖 4 个产品**：AutoCAD、Photoshop、CATIA、Origin。**SolidWorks 等同厂商其它产品未被覆盖**——只可复用跨软件通用项（虚拟桌面、UCRT 三件套、DLL 大小写、Wayland app_id），产品专属 workaround（如 CATIA 的 `ClientSideGraphics=N`）不可套用，必须回 [AppDB](https://appdb.winehq.org) 现查。
-- **scripts 在 Neutron Wine 11.10-240（Wayland/AMD）实测**，标准 Wine 应兼容但未逐一验证。
+- **scripts 在 Neutron Wine 11.10-240（Wayland/AMD）实测**，标准 Wine 应兼容但未逐一验证。详见 [`references/compatibility.md`](references/compatibility.md) 的环境快照。
 - 定制 Wine（如 Neutron）的 prefix 上**禁止 `wineboot -u`**——会 revert patched natives（dwrite/dcomp/dxcore），图形栈退回原状。
+- **版本矩阵会过期**。AppDB 评级和厂商立场随时间变化，`compatibility.md` 中标了核对时间，超过 6 个月请回 AppDB 复核。
+- **没有 evals 测试集**。当前质量靠 `validate.sh` 的结构校验 + 实战验证，尚未建立自动化 trigger/场景评测。
+
+## 维护与验证
+
+改任何内容后跑质量门：
+
+```bash
+./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref）
+./validate.sh --quick  # 跳过官方校验器（未装 skills-ref 时）
+```
+
+校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`。
+
+装官方校验器：`pip install skills-ref`
 
 ## 设计原则
 
@@ -214,6 +283,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 4. **来源可信度分级**——【官方】【AppDB】【社区】【本项目实测】
 5. **判断成败看模块数和进程状态**，不要只看错误数（wineserver 多进程写同一日志，总错误数有噪音）
 6. **通用化、可复用**——脚本零硬编码，全部参数驱动
+7. **单一真源 + 薄适配层**——核心只在 `SKILL.md`/`references/`，各 agent 的规则文件只写 redirect，不复制正文
 
 ## 相关项目 / Related
 

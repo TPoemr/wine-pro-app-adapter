@@ -149,7 +149,7 @@ winetricks -q msxml3 mshtml gdiplus corefonts vcrun2019
 xdg-open "https://accounts.adobe.com/..."
 ```
 
-这一条与 Autodesk 的登录白框绕法完全同源（见 `vendor-autodesk.md` §5.3）。
+这一条与 Autodesk 的登录白框绕法完全同源：这是 **Wine MSHTML / Gecko 对 IE 版本探测的通病**——安装器/应用内嵌网页控件探测到 IE 版本过低就拒绝渲染（白框）或拒绝继续。通用绕法有两条：给 `mshtml` 设合适 override（如 `mshtml=b` 走 Gecko builtin），或用 winetricks 的 IE 伪装类 verb。Autodesk 侧的具体补丁与实测细节见本 skill 的 `vendor-autodesk.md`。
 
 ### 3.4 图形与运行库
 
@@ -173,7 +173,7 @@ wine reg add 'HKCU\Software\Wine\X11 Driver' /v ClientSideGraphics /d N /f
 | CC 安装器白框 / 无内容 | MSHTML / Gecko IE 版本探测失败 | 见 §4.2 补丁，或改用外部浏览器登录 |
 | XML 解析报错 | MSXML3 缺失 / 严格解析 | `winetricks -q msxml3` + CDATA 包装补丁 |
 | CS6 之外版本装不上 | 安装器技术门槛 | 降级到 CS6 / 7.0 |
-| VC++ 运行库报错 | `api-ms-win-crt-*` 转发器缺失 | 见 §5.5 与 `vendor-originlab.md` |
+| VC++ 运行库报错 | `api-ms-win-crt-*` 转发器缺失 | 见 §5.5（提取 + override）、§5.6（大小写硬链接） |
 
 ### 4.2 开发者 PhialsBasement 的 Wine 补丁（关键突破）
 
@@ -292,9 +292,17 @@ cp app_window_fix.exe "$HOME/.local/lib/<app>/"
 wine reg add 'HKCU\Software\Wine\DllOverrides' /v vcruntime140 /d 'native,builtin' /f
 ```
 
-这属于 **VC++ 140 通用问题**，AutoCAD / Adobe 的 `vcrun2019` 依赖同样适用。完整的"三件套修复"方案（微软 vc_redist 提取 47 个 DLL + 大小写硬链接 + 环境变量收敛）见 `vendor-originlab.md`。
+这属于 **VC++ 140 通用问题**，AutoCAD / Adobe 的 `vcrun2019` 依赖同样适用。**"三件套修复"要点**（缺一重现故障）：
 
-> **切记**：不要在**环境变量**里写 `native,builtin`——那是**注册表语法**。环境变量 `WINEDLLOVERRIDES` 只接受 `n` / `b` / `n,b` 这类缩写。详见 `vendor-originlab.md` 的"关键坑"章节。
+1. **提取转发器**：从微软官方 `vc_redist.x86.exe` / `vc_redist.x64.exe` 的 **`a10` cab** 提取 `api-ms-win-crt-*` / `api-ms-win-core-*` 转发器与 VC++ DLL；★ cab 内文件名用下划线（`api_ms_win_crt_X_l1_1_0.dll`），**必须改回连字符名**（`api-ms-win-crt-X-l1-1-0.dll`）；x64 拷进 `drive_c/windows/system32`，x86 拷进 `syswow64`。
+2. **大小写硬链接**：用硬链接补大写 DLL 名（见 §5.6），ext4 大小写敏感会让程序按大写名找不到 DLL。
+3. **环境变量收敛**：`WINEDLLOVERRIDES` 只保留必要项，且只接受 `n` / `b` / `n,b` 缩写；`native,builtin` 必须写注册表。
+
+★ **不要用环境变量写 `vcruntime140=n`**——强制 native 之后失去 builtin 兜底，只要有一个转发器不到位就直接硬失败，反而死得更早。
+
+> **切记**：不要在**环境变量**里写 `native,builtin`——那是**注册表语法**。环境变量 `WINEDLLOVERRIDES` 只接受 `n` / `b` / `n,b` 这类缩写，多个 DLL 之间用**分号**分隔（逗号是分隔「同一 DLL 的加载顺序」的）。
+
+自动化脚本见本 skill 的 `scripts/install-ucrt-fwd.sh`；Origin 案例的完整实测数据（OOM 根因链、修复前后指标对比）见本 skill 的 `vendor-originlab.md`。
 
 ### 5.6 ext4 大小写敏感
 

@@ -1,8 +1,58 @@
 # 厂商专项参考：OriginLab Origin 2025b —— 完整适配案例
 
+> **本文档定位**：OriginLab Origin 2025b 的**厂商专属**参考与本项目完整实战记录，同时是适配其它 Windows 专业软件的模板。
+> 跨软件通用的安装与适配方法见本 skill 的 `methodology.md`；故障诊断流程见本 skill 的 `diagnostics.md`。
+
 > **本文件是本 skill 的主案例，也是适配其它 Windows 专业软件的模板。**
 > 适用范围：OriginLab Origin 2025b（64-bit，Windows 版）在 Linux + Neutron Wine 上的完整适配。
 > 来源标记约定：【官方】厂商/权威站点；【AppDB】WineHQ AppDB 与 Bugzilla；【社区】论坛/第三方；【本项目实测】本项目实战经验（**本文件 §5 为完整章节**）。
+
+---
+
+## 目录
+
+- [1. 官方立场](#1-官方立场)
+  - [1.1 是否有 Linux 原生版](#11-是否有-linux-原生版)
+  - [1.2 产品路线](#12-产品路线)
+  - [1.3 Wine 支持承诺](#13-wine-支持承诺)
+  - [1.4 本项目的定位](#14-本项目的定位)
+- [2. AppDB 评级现状](#2-appdb-评级现状)
+  - [2.1 说明](#21-说明)
+  - [2.2 本项目的实际结论（替代评级）](#22-本项目的实际结论替代评级)
+  - [2.3 与 AppDB 相关 bug 的对应关系](#23-与-appdb-相关-bug-的对应关系)
+- [3. 已知 workaround（通用项）](#3-已知-workaround通用项)
+  - [3.1 基础 prefix 搭建](#31-基础-prefix-搭建)
+  - [3.2 .NET 与浏览器控件](#32-net-与浏览器控件)
+  - [3.3 VC++ 运行库](#33-vc-运行库)
+  - [3.4 虚拟桌面](#34-虚拟桌面)
+  - [3.5 内嵌浏览器 / 登录](#35-内嵌浏览器--登录)
+- [4. 典型 bug 与绕过](#4-典型-bug-与绕过)
+  - [4.1 Bug 39437 / Bug 40905 — VC++ / UCRT 运行库](#41-bug-39437--bug-40905--vc--ucrt-运行库)
+  - [4.2 Bug 13891 — 外部链接 / 浏览器拉起](#42-bug-13891--外部链接--浏览器拉起)
+  - [4.3 内嵌 IE 控件版本探测（无独立 bug 号）](#43-内嵌-ie-控件版本探测无独立-bug-号)
+- [5. 本项目实测补充（完整章节）](#5-本项目实测补充完整章节)
+  - [5.1 OOM 根因链（核心发现）](#51-oom-根因链核心发现)
+  - [5.2 修复三件套](#52-修复三件套)
+  - [5.3 关键坑（务必避免）](#53-关键坑务必避免)
+  - [5.4 图形栈](#54-图形栈)
+  - [5.5 Wayland 与图标](#55-wayland-与图标)
+  - [5.6 稳定性包装](#56-稳定性包装)
+  - [5.7 启动器调试模式](#57-启动器调试模式)
+  - [5.8 诊断工具链](#58-诊断工具链)
+  - [5.9 窗口三按钮画不出来（跨软件通用）](#59-窗口三按钮画不出来跨软件通用)
+  - [5.10 虚拟桌面尺寸不要铺满屏幕（跨软件通用）](#510-虚拟桌面尺寸不要铺满屏幕跨软件通用)
+  - [5.11 登录页 / 内嵌网页白框（跨软件通用）](#511-登录页--内嵌网页白框跨软件通用)
+  - [5.12 用 winelib 写小工具关弹窗 / 摆窗口](#512-用-winelib-写小工具关弹窗--摆窗口)
+  - [5.13 完整路径速查表](#513-完整路径速查表)
+  - [5.14 作为其它软件适配模板的提炼](#514-作为其它软件适配模板的提炼)
+- [6. 回滚与卸载](#6-回滚与卸载)
+  - [6.1 改动前必做：备份 prefix 关键文件](#61-改动前必做备份-prefix-关键文件)
+  - [6.2 回滚 DLL override](#62-回滚-dll-override)
+  - [6.3 回滚 UCRT 转发器](#63-回滚-ucrt-转发器)
+  - [6.4 回滚大小写硬链接](#64-回滚大小写硬链接)
+  - [6.5 彻底重置（★ 破坏性操作）](#65-彻底重置-破坏性操作)
+  - [6.6 卸载软件](#66-卸载软件)
+- [7. 资料来源](#7-资料来源)
 
 ---
 
@@ -307,8 +357,9 @@ wine reg add 'HKCU\Software\Wine\DllOverrides' /v mfc140u     /d 'native,builtin
 #!/usr/bin/env bash
 # fix-vcxx-case.sh —— ext4 大小写敏感导致 DLL 找不到的修复
 # ★ 用 set -uo pipefail，不要加 -e：
-#   set -e 下 pgrep / grep 等命令"无匹配"返回 1 会让脚本静默退出，
-#   表现为"应用打不开且无任何日志"，极难定位（详见 diagnostics.md §8）
+#   set -e 下 pgrep / grep 等"探测类"命令在无匹配时返回 1，会让脚本静默退出，
+#   表现为"应用打不开且无任何日志"，极难定位。给探测类命令加 `|| true` 保护，
+#   或用 if 显式判断（`[ -f x ] && [ ! -e y ]` 在条件不成立时整条返回 1，是 set -e 下的自杀模式）。
 set -uo pipefail
 
 PFX="${WINEPREFIX:-$HOME/.local/share/neutron/prefixes/origin2025b}"
@@ -760,7 +811,259 @@ ls -lt ~/.local/state/neutron-origin/ | head
 
 ---
 
-## 6. 资料来源
+## 6. 回滚与卸载
+
+本节是 §5 修复动作的**逆操作**。适配过程中任何一步做错（装错 DLL、override 设反、图形栈被 revert）都按本节回退。
+
+### 6.1 改动前必做：备份 prefix 关键文件
+
+★ **在做 §5.2 的任何改动之前，先备份。** `user.reg` 是**所有 DLL override、注册表修改的载体**——回滚 override 基本等价于回滚 `user.reg` 的 `[Software\\Wine\\DllOverrides]` 段。
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+# ★ user.reg 最关键：所有 DllOverrides / Direct3D / 软件自己的注册表项都在这里
+cp "$PFX/user.reg" "$PFX/user.reg.bak-$(date +%Y%m%d-%H%M%S)"
+
+# 建议同时备份 system.reg（系统级键，含 #arch 架构标记）
+cp "$PFX/system.reg" "$PFX/system.reg.bak-$(date +%Y%m%d-%H%M%S)"
+
+# 列出已有备份，确认写进去了
+ls -lt "$PFX"/*.reg.bak-* | head
+```
+
+★ **`system32` / `syswow64` 下的 DLL 是硬链接或拷贝，不是 `user.reg` 的一部分**——备份 `user.reg` 不会备份这些文件，回滚它们要单独处理（见 §6.3 / §6.4）。
+
+★ 顺带记下当前 override，改完能对照：
+
+```bash
+WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides' \
+  > "$HOME/origin-overrides-$(date +%Y%m%d-%H%M%S).txt"
+```
+
+### 6.2 回滚 DLL override
+
+两种方式，按影响范围选：
+
+**方式 A：只回滚单个 DLL（最小影响，推荐）**
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+# 删掉该项 = 恢复 Wine 默认加载顺序
+WINEPREFIX="$PFX" wine reg delete 'HKCU\Software\Wine\DllOverrides' /v vcruntime140 /f
+WINEPREFIX="$PFX" wine reg delete 'HKCU\Software\Wine\DllOverrides' /v msvcp140    /f
+WINEPREFIX="$PFX" wine reg delete 'HKCU\Software\Wine\DllOverrides' /v ucrtbase    /f
+WINEPREFIX="$PFX" wine reg delete 'HKCU\Software\Wine\DllOverrides' /v mfc140u     /f
+
+# 验证已移除（应不再列出这些值）
+WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides'
+```
+
+**方式 B：整体恢复默认（急救，会清掉所有自定义 override）**
+
+```bash
+# winetricks alldlls=default = 清空 HKCU\Software\Wine\DllOverrides 下全部自定义项
+WINEPREFIX="$PFX" winetricks -q alldlls=default
+# 验证已清空（应只剩 winetricks 自己留的少量项，或完全没有）
+WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides'
+```
+
+★ 方式 B 是**破坏性**的：它会连 Origin 正常运行所必需的 `mscoree=n` 之类一起清掉，之后要按 §5.2.3 重新收敛环境变量。
+
+**方式 C：从备份直接恢复 `user.reg` 的 DllOverrides 段**
+
+```bash
+# 从备份里看 DllOverrides 段长什么样
+grep -A20 'Software\\\\Wine\\\\DllOverrides' "$PFX/user.reg.bak-20251208-101500"
+
+# 整份恢复（★ 会连带丢掉备份之后写入的所有注册表改动，包括软件许可项）
+WINEPREFIX="$PFX" wineserver -k
+cp "$PFX/user.reg.bak-20251208-101500" "$PFX/user.reg"
+```
+
+### 6.3 回滚 UCRT 转发器
+
+§5.2.1 装进 prefix 的 47 个 DLL 都在 `system32`（x64）与 `syswow64`（x86）里，按**前缀模式**删除：
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+# ★ 先 dry-run 看清楚要删什么，确认无误再真删
+ls -1 "$PFX/drive_c/windows/system32"/api-ms-win-crt-*  2>/dev/null
+ls -1 "$PFX/drive_c/windows/system32"/api-ms-win-core-* 2>/dev/null
+ls -1 "$PFX/drive_c/windows/syswow64"/api-ms-win-crt-*  2>/dev/null
+ls -1 "$PFX/drive_c/windows/syswow64"/api-ms-win-core-* 2>/dev/null
+
+# 删除（两个目录都要删，x64 与 x86 各一份）
+rm -v "$PFX/drive_c/windows/system32"/api-ms-win-crt-*.dll
+rm -v "$PFX/drive_c/windows/system32"/api-ms-win-core-*.dll
+rm -v "$PFX/drive_c/windows/syswow64"/api-ms-win-crt-*.dll
+rm -v "$PFX/drive_c/windows/syswow64"/api-ms-win-core-*.dll
+
+# ★ 同时从 DllOverrides 移除对应项，否则 Wine 会去找已删除的 native DLL
+for dll in vcruntime140 msvcp140 ucrtbase mfc140u; do
+  WINEPREFIX="$PFX" wine reg delete 'HKCU\Software\Wine\DllOverrides' /v "$dll" /f || true
+done
+# api-ms-win-* 系列如果逐个加过 native,builtin，也一并删掉
+WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides' \
+  | grep -oE 'api-ms-win-[a-z0-9-]+' | sort -u \
+  | while read -r dll; do
+      WINEPREFIX="$PFX" wine reg delete 'HKCU\Software\Wine\DllOverrides' /v "$dll" /f || true
+    done
+```
+
+★ **删完之后 Origin 大概率会重新出现 850 MiB/秒 的 OOM 症状**——这是预期行为，说明回滚确实生效了。
+
+★ 只删 `api-ms-win-*` **不要**误删 `ucrtbase.dll` / `msvcp140.dll` 本身，除非你确定它们是 §5.2.1 装进去的微软真品而非 Wine/Neutron 自带版本。判据：`ls -l` 看硬链接数与来源，或先 `cp` 备份到 prefix 外再删。
+
+### 6.4 回滚大小写硬链接
+
+§5.2.2 用硬链接补的 **14 个大写名**，删除时**只删大写名，小写原文件不受影响**（硬链接共享 inode，删掉一个名字不影响另一个名字）。
+
+14 个大写名清单（对应 §5.2.2 的 `lower` 列表转大写 + `.dll`）：
+
+```
+VCRUNTIME140.dll          MSVCP140.dll        MSVCP140_1.dll
+MSVCP140_2.dll            VCRUNTIME140_1.dll  VCRUNTIME140_THREADS.dll
+CONCRT140.dll             MFC140U.dll         MFC140.dll
+MFC140CHS.dll             UCRTBASE.dll        MSVCR100.dll
+MSVCP100.dll              MFC100U.dll
+```
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+for dir in "$PFX/drive_c/windows/system32" "$PFX/drive_c/windows/syswow64"; do
+  cd "$dir" || continue
+  for up in VCRUNTIME140.dll MSVCP140.dll MSVCP140_1.dll MSVCP140_2.dll \
+            VCRUNTIME140_1.dll VCRUNTIME140_THREADS.dll CONCRT140.dll \
+            MFC140U.dll MFC140.dll MFC140CHS.dll UCRTBASE.dll \
+            MSVCR100.dll MSVCP100.dll MFC100U.dll; do
+    if [ -e "$up" ]; then
+      rm -v "$up"
+    fi
+  done
+done
+```
+
+★ **确认小写原文件还在**（这是硬链接回滚的关键验证）：
+
+```bash
+ls -l "$PFX/drive_c/windows/system32"/{vcruntime140,msvcp140,ucrtbase,mfc140u}.dll
+# 期望：四个小写文件都存在
+```
+
+★ **注意**：如果某个大写名是**独立拷贝**而不是硬链接（早期手动 `cp` 造成的），删除也不影响小写文件——但反过来，如果小写名才是后来补的，删之前先 `ls -i` 对比 inode 确认谁是真身：
+
+```bash
+ls -i vcruntime140.dll VCRUNTIME140.dll    # inode 相同 = 硬链接，删任一个都安全
+```
+
+### 6.5 彻底重置（★ 破坏性操作）
+
+★ ★ **警告：在 Neutron 这类带 patched natives 的定制 Wine 上，`wineboot -u` 会 revert 掉 patched natives（`dwrite` / `dcomp` / `dxcore`），把已经调好的图形栈退回原状，之前的所有适配工作全部白费。** 症状往往表现为"突然又黑屏/又卡"，很难联想到是 `wineboot -u` 干的（详见 §5.3.3）。
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+# ✗ 在 Neutron prefix 上绝对不要跑
+# WINEPREFIX="$PFX" wineboot -u
+```
+
+**定制 Wine 上的正确做法：重建 prefix（推荐）**
+
+```bash
+# 1) ★ 停掉 wineserver，否则备份到的可能是内存里的旧状态
+WINEPREFIX="$PFX" wineserver -k
+sleep 2
+
+# 2) 备份关键注册表与软件数据（★ 许可信息常在 user.reg / AppData 里，丢了要重新激活）
+cp "$PFX/user.reg"   "$HOME/origin-user.reg.$(date +%Y%m%d-%H%M%S).bak"
+cp "$PFX/system.reg" "$HOME/origin-system.reg.$(date +%Y%m%d-%H%M%S).bak"
+tar czf "$HOME/origin-appdata.$(date +%Y%m%d-%H%M%S).tar.gz" \
+  -C "$PFX/drive_c" "users/$(whoami)/AppData/Roaming" 2>/dev/null || true
+
+# 3) 记录当前 override 与已装运行库，重建后照抄
+WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides' > "$HOME/origin-overrides.txt" || true
+WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\Direct3D'     > "$HOME/origin-d3d.txt"      || true
+
+# 4) ★ 用新目录重建，不要立刻删旧的（万一新 prefix 也失败，还能回退）
+export NEW="$HOME/.local/share/neutron/prefixes/origin2025b-new"
+export WINEPREFIX="$NEW"
+export WINEARCH=win64            # ★ 创建前确认好架构，之后不可改
+wineboot -u                      # ★ 全新 prefix 上跑 wineboot -u 是安全的（还没有 patched natives 可 revert）
+
+# 5) 按 §3 / §5.2 重新搭一遍：运行库 → UCRT 三件套 → 大小写硬链接 → env 收敛
+
+# 6) 装回 Origin（用同一个安装包），迁回 AppData 与软件自己的注册表项
+
+# 7) ★ 验证新 prefix 确实好了，再切换；旧 prefix 改名保留作回退
+mv "$PFX" "$PFX-old-$(date +%Y%m%d)"
+mv "$NEW" "$PFX"
+```
+
+**标准 Wine 上的做法**：`wineboot -u` 可以用，但仍建议先备份 `user.reg`（见 §6.1）。
+
+### 6.6 卸载软件
+
+**方式 A：只删程序目录（保留 prefix 与配置）**
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+# Origin 装在 drive_c/Program Files/OriginLab/ 下
+rm -rf "$PFX/drive_c/Program Files/OriginLab/"
+
+# 顺带清理残留的桌面集成与配置（按需）
+rm -f  "$HOME/.local/share/applications/origin.desktop"
+rm -rf "$HOME/.local/lib/origin/"
+rm -rf "$HOME/.local/state/neutron-origin/"
+```
+
+★ 卸载后 prefix 里还留着 Origin 写进 `user.reg` 的注册表项与 `AppData` 数据。要彻底清干净，用方式 B。
+
+**方式 B：直接删整个 prefix 目录（最彻底）**
+
+```bash
+PFX="$HOME/.local/share/neutron/prefixes/origin2025b"
+
+# 1) ★ 先停 wineserver，否则进程还在写文件，删不干净
+WINEPREFIX="$PFX" wineserver -k
+sleep 2
+
+# 2) 确认没有残留进程占用
+pgrep -af 'origin|wine' | grep -F "$PFX" || true
+
+# 3) ★ 删之前最后确认路径没写错（★ 删错了不可恢复）
+echo "$PFX"
+ls "$PFX/drive_c"        # 确认这确实是 prefix 而不是别的东西
+
+# 4) 删除
+rm -rf "$PFX"
+
+# 5) 清理残留的 wineserver socket（★ 只删没有 socket 文件的目录）
+ls -d /tmp/.wine-*/server-* 2>/dev/null | while read -r d; do
+  [ -e "$d/socket" ] || rm -rf "$d"
+done
+```
+
+★ **prefix 是完全隔离的**：它是一个自包含目录（`drive_c` + `user.reg` + `system.reg` + `dosdevices`），**删掉整个 prefix 目录不会影响宿主系统**——不会动你的 `~/.config`、不会动其它 prefix、不会动系统包。Wine 的所有状态都在 prefix 里，宿主侧只有 Wine 自身的安装（`/usr/lib/wine`、`~/.local/bin` 之类）不受影响。
+
+★ **唯一要注意的是宿主侧为该 prefix 建的配套文件**，这些要手动清：
+
+```bash
+rm -f  "$HOME/.local/share/applications/origin.desktop"     # desktop 文件
+rm -rf "$HOME/.local/lib/origin/"                            # winelib 产物
+rm -rf "$HOME/.local/state/neutron-origin/"                  # 日志目录
+rm -f  "$HOME/bin/origin.sh"                                 # 启动脚本
+# 图标缓存需要刷新
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+```
+
+---
+
+## 7. 资料来源
 
 | 类别 | 内容 | URL |
 |---|---|---|

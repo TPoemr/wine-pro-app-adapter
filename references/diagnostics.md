@@ -1,5 +1,8 @@
 # Wine 故障诊断手册
 
+> **本文档定位**：Wine 故障诊断手册，按「症状 → 根因 → 处置」组织，**自包含**——排障时只看本文件即可。
+> 通用安装与适配方法（构建选择、prefix 管理、DLL override、图形栈、安全边界）见本 skill 的 `methodology.md`；各厂商专属细节见本 skill 的 `vendor-<厂商>.md`。
+
 > 组织方式：**症状 → 根因 → 处置**。
 > 来源标注：【官方】= Wine 官方文档 / man page；【社区】= 社区经验或本项目实测。
 
@@ -9,6 +12,68 @@
 - WineHQ Wiki（已知问题）：https://wiki.winehq.org/Known_Issues
 - Wine-Staging：https://wiki.winehq.org/Wine-Staging
 - ArchWiki 中文 Wine：https://wiki.archlinuxcn.org/zh-cn/Wine
+
+---
+
+## 目录
+
+- [0. 诊断总原则](#0-诊断总原则)
+- [1. WINEDEBUG 语法](#1-winedebug-语法)
+  - [1.1 class（消息级别）](#11-class消息级别)
+  - [1.2 channel（通道名）](#12-channel通道名)
+  - [1.3 调试常用组合](#13-调试常用组合)
+  - [1.4 `+relay` 输出爆炸时的处理](#14-relay-输出爆炸时的处理)
+- [2. 错误码速查](#2-错误码速查)
+  - [2.1 `0xc0000005` — STATUS_ACCESS_VIOLATION（访问违例）](#21-0xc0000005--status_access_violation访问违例)
+  - [2.2 `0xc000001d` — STATUS_ILLEGAL_INSTRUCTION（非法指令）](#22-0xc000001d--status_illegal_instruction非法指令)
+  - [2.3 `0xc0000135` — STATUS_DLL_NOT_FOUND（缺 DLL）](#23-0xc0000135--status_dll_not_found缺-dll)
+- [3. 死锁诊断](#3-死锁诊断)
+  - [3.1 必须加的三个通道](#31-必须加的三个通道)
+  - [3.2 ★ 识别特征串](#32--识别特征串)
+  - [3.3 处置](#33-处置)
+- [4. 崩溃分析（winedbg + /proc/pid/maps）](#4-崩溃分析winedbg--procpidmaps)
+  - [4.1 winedbg attach 与 bt](#41-winedbg-attach-与-bt)
+  - [4.2 把地址映射到模块偏移（`/proc/<pid>/maps`）](#42-把地址映射到模块偏移procpidmaps)
+- [5. 无 ptrace 的线程快照法（★ 本项目实测有效的土办法）](#5-无-ptrace-的线程快照法-本项目实测有效的土办法)
+  - [5.1 快照脚本](#51-快照脚本)
+  - [5.2 一行版（快速看）](#52-一行版快速看)
+  - [5.3 ★ 判读规则](#53--判读规则)
+  - [5.4 配合 relog 定位自旋函数](#54-配合-relog-定位自旋函数)
+- [6. OOM 诊断](#6-oom-诊断)
+  - [6.1 确认 RSS 是线性暴涨（而不是一次性大分配）](#61-确认-rss-是线性暴涨而不是一次性大分配)
+  - [6.2 ★ 用 `WINEDEBUG=+loaddll` 统计同一 DLL 被加载次数](#62--用-winedebugloaddll-统计同一-dll-被加载次数)
+  - [6.3 处置](#63-处置)
+- [7. DLL 加载日志判读](#7-dll-加载日志判读)
+  - [7.1 两种关键日志行](#71-两种关键日志行)
+  - [7.2 ★ 必须按 PID 分组统计](#72--必须按-pid-分组统计)
+  - [7.3 判读清单](#73-判读清单)
+- [8. 启动脚本静默退出](#8-启动脚本静默退出)
+  - [8.1 ★ 根因：`set -euo pipefail` + 命令返回非零](#81--根因set--euo-pipefail--命令返回非零)
+  - [8.2 处置：给可能返回非零的命令加保护](#82-处置给可能返回非零的命令加保护)
+  - [8.3 ★ 定位方法：`bash -x` + tail](#83--定位方法bash--x--tail)
+  - [8.4 稳妥的启动脚本骨架](#84-稳妥的启动脚本骨架)
+- [9. 陈旧 wineserver socket](#9-陈旧-wineserver-socket)
+  - [9.1 诊断](#91-诊断)
+  - [9.2 ★ 处置：只删没有 socket 文件的目录](#92--处置只删没有-socket-文件的目录)
+  - [9.3 首选正规做法（能停掉就停掉）](#93-首选正规做法能停掉就停掉)
+- [10. locale 问题](#10-locale-问题)
+  - [10.1 ★ 根因：locale 由 wineserver 启动时的环境决定](#101--根因locale-由-wineserver-启动时的环境决定)
+  - [10.2 处置](#102-处置)
+  - [10.3 ★ 绝对不要在启动器里调 `wineserver -k`](#103--绝对不要在启动器里调-wineserver--k)
+  - [10.4 相关：字体导致的"看起来像 locale 问题"](#104-相关字体导致的看起来像-locale-问题)
+- [11. D-Bus 锁反转死锁](#11-d-bus-锁反转死锁)
+  - [11.1 ★ 根因：mountmgr.sys 与 udisks2 互相等待](#111--根因mountmgrsys-与-udisks2-互相等待)
+  - [11.2 诊断](#112-诊断)
+  - [11.3 ★ 处置：用用户命名空间遮住 `/run/dbus`](#113--处置用用户命名空间遮住-rundbus)
+- [12. 重建 prefix（终极手段）](#12-重建-prefix终极手段)
+  - [12.1 备份](#121-备份)
+  - [12.2 重建](#122-重建)
+  - [12.3 切换与回退](#123-切换与回退)
+- [13. 窗口 / 三按钮 / 虚拟桌面诊断](#13-窗口--三按钮--虚拟桌面诊断)
+  - [13.1 ★ 根因：自绘标题栏 + Wine 没有 DWM 合成器](#131--根因自绘标题栏--wine-没有-dwm-合成器)
+  - [13.2 ★ 虚拟桌面不要铺满屏幕（症状 B 的根因）](#132--虚拟桌面不要铺满屏幕症状-b-的根因)
+  - [13.3 诊断工具](#133-诊断工具)
+- [附：症状 → 章节速查表](#附症状--章节速查表)
 
 ---
 
@@ -150,8 +215,11 @@ grep -iE 'Unhandled exception|0xc0000005|seh:' crash.log | head -20
 
 # 2) 如果崩在某个 DLL 里，先把该 DLL 的 override 恢复默认
 WINEPREFIX=$WINEPREFIX wine reg delete 'HKCU\Software\Wine\DllOverrides' /v <DLL名> /f
-#   或整体恢复（急救，见 methodology.md §3.4）
-WINEPREFIX=$WINEPREFIX winetricks alldlls=default
+#   或整体恢复（★ 急救手段，会把你所有自定义 override 一起清掉，之后要重建）
+#   winetricks alldlls=default 会清空 HKCU\Software\Wine\DllOverrides 下的全部自定义项
+WINEPREFIX=$WINEPREFIX winetricks -q alldlls=default
+WINEPREFIX=$WINEPREFIX wineboot -u        # 清完后重建运行环境
+#   验证已清空：WINEPREFIX=$WINEPREFIX wine reg query 'HKCU\Software\Wine\DllOverrides'
 
 # 3) 检查是否缺运行库（缺库常以访问违例形式表现，而不是"缺 DLL"）
 WINEDEBUG="err+module,err+loaddll" wine app.exe 2>&1 | grep -i 'not found'
@@ -195,7 +263,9 @@ file "$WINEPREFIX/drive_c/windows/system32/<可疑>.dll" 2>/dev/null
 
 # 4) 确认 prefix 架构
 grep '#arch' "$WINEPREFIX/system.reg"
-#   PE32（32位）程序在 win32 prefix 下更稳（见 methodology.md §2.2）
+#   PE32（32 位）程序在 win32 prefix 下更稳：win64 prefix 跑 32 位程序要走 WoW64，
+#   WoW64 是常见的访问违例来源。prefix 架构由创建时的 WINEARCH=win32|win64 决定，
+#   ★ 创建后不可改，只能重建 prefix。
 
 # 5) 抓崩溃时的具体指令地址，用 /proc/pid/maps 映射（见 §4）
 ```
@@ -319,7 +389,12 @@ winedbg --command "bt all" --pid <pid>
 # 3) 常见元凶：D-Bus 锁反转（见 §11）
 # 4) 常见元凶：显卡驱动在持锁时同步等 GPU（试着切渲染器）
 export WINE_D3D_CONFIG="renderer=opengl"   # 或 gdi
-# 5) 常见元凶：wine-Staging 补丁（见 methodology.md §1.1，同版本上游对比）
+# 5) 常见元凶：wine-Staging 补丁引入的 bug
+#    Wine-Staging 不是 fork，而是打在**上游 Wine 源码上的 patchset**，
+#    版本号与上游一致（如 Staging 10.x 对应上游 10.x），所以可以直接同版本对比：
+#    用同一份 prefix 克隆两份，一份跑 Staging、一份跑同版本上游（vanilla）构建，
+#    同样命令行各跑一次，对比退出码与 stderr 差异。
+#    差异只出现在 Staging 上 → 基本可判定是补丁引入的。
 
 # 6) 结束卡死的 prefix（★ wineserver -k 会杀掉该 prefix 所有进程）
 WINEPREFIX=$WINEPREFIX wineserver -k
@@ -539,8 +614,25 @@ awk '/trace:relay:/ { line=$0; sub(/^[^:]*:trace:relay:/,"",line);
 - .NET AppDomain / COM 对象反复创建（`dotnet48` 相关）。
 - 图形子系统反复重建设备（wined3d 每次窗口 resize 都重建）。
 - 安装器循环重试（MSI 自定义操作失败→重试→再加载）。
-- ★ **UCRT API-set 转发器缺失**：`api-ms-win-crt-*` 缺失 → `vcruntime140.dll` / `msvcp140.dll` 加载失败 → 依赖它们的业务 DLL **级联失败** → 程序**反复重试加载** → 堆以**数百 MiB/秒线性增长**直至被 OOM killer 杀死。这是现代专业软件（AutoCAD / Origin / CATIA / Adobe）**最常见**的 OOM 根因，详见 methodology.md §4.5。
+- ★ **UCRT API-set 转发器缺失**：`api-ms-win-crt-*` 缺失 → `vcruntime140.dll` / `msvcp140.dll` 加载失败 → 依赖它们的业务 DLL **级联失败** → 程序**反复重试加载** → 堆以**数百 MiB/秒线性增长**直至被 OOM killer 杀死。这是现代专业软件（AutoCAD / Origin / CATIA / Adobe）**最常见**的 OOM 根因。
   - **判据**：`WINEDEBUG=+loaddll` 下**同一 DLL 被加载超过 1 次**（见 §6.2），且 `err:module:import_dll` 错误数巨大（见 §7.2 步骤 3）。
+  - **根因机制**：Wine 自带的 `ntdll.dll` **不含** `api-ms-win-crt-*` / `api-ms-win-core-*` 的 API set 映射（验证：`strings "$(dirname "$(readlink -f "$(command -v wine)")")/../lib/wine/x86_64-windows/ntdll.dll" | grep -c api-ms-win-crt`，期望 **0**）；部分定制 Wine（如 Neutron）还会把 `ucrtbase.dll` 换成精简版，进一步减少可用转发器。而微软真品 **`msvcp140.dll` 需要 `VCRUNTIME140.dll` + 12 个 `api-ms-win-crt-*`**，`vcruntime140.dll` 本身**需要 5 个 `api-ms-win-crt-*`**——缺一个就整条链断掉。
+  - **修复**：从微软官方 `vc_redist.x86.exe` / `vc_redist.x64.exe` 的 **`a10` cab** 提取转发器 DLL，拷进 prefix 并在注册表设 `native,builtin`：
+    ```bash
+    # 提取 + 改名（★ cab 内用下划线名，必须改回连字符名）
+    7z x vc_redist.x64.exe -o x64_raw && 7z x x64_raw/a10 -o x64_dll
+    7z x vc_redist.x86.exe -o x86_raw && 7z x x86_raw/a10 -o x86_dll
+    cd x64_dll && for f in api_ms_win_*.dll; do mv -v "$f" "$(echo "$f" | tr '_' '-')"; done
+    # 拷贝：x64 进 system32，x86 进 syswow64
+    cp /tmp/vcfix/x64_dll/*.dll "$WINEPREFIX/drive_c/windows/system32/"
+    cp /tmp/vcfix/x86_dll/*.dll "$WINEPREFIX/drive_c/windows/syswow64/"
+    # 注册表设 native,builtin（★ 环境变量里写 native,builtin 无效）
+    for dll in vcruntime140 msvcp140 ucrtbase mfc140u; do
+      WINEPREFIX=$WINEPREFIX wine reg add 'HKCU\Software\Wine\DllOverrides' \
+        /v "$dll" /t REG_SZ /d 'native,builtin' /f
+    done
+    ```
+    自动化脚本见本 skill 的 `scripts/install-ucrt-fwd.sh`（可重复、可校验，推荐优先用）。
   - **处置**：`scripts/install-ucrt-fwd.sh` + `scripts/fix-dll-case.sh`。
 
 ### 6.1 确认 RSS 是线性暴涨（而不是一次性大分配）
@@ -631,7 +723,20 @@ systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=1G \
 0x1234:trace:loaddll:Loaded L"C:\\windows\\system32\\kernel32.dll" at 0x7f1200000000: builtin
 ```
 
-★ **`native` vs `builtin` 就在这一行的结尾**，这是验证 DLL override 是否真的生效的唯一可靠方式（见 methodology.md §4.2）。
+★ **`native` vs `builtin` 就在这一行的结尾**，这是验证 DLL override 是否真的生效的唯一可靠方式。
+
+**验证 override 的两个前置动作：**
+
+```bash
+# 1) ★ 环境变量 WINEDLLOVERRIDES 会压制注册表里的设置 —— 有值就先 unset 再验证
+env | grep WINEDLLOVERRIDES          # 有输出 → 环境变量在压注册表
+unset WINEDLLOVERRIDES
+
+# 2) 查注册表里实际写的是什么
+WINEPREFIX=$WINEPREFIX wine reg query 'HKCU\Software\Wine\DllOverrides'
+```
+
+★ 预期一致：注册表里写 `native,builtin` / `native` → 日志行尾必须是 `native`；写 `builtin` → 行尾是 `builtin`。行尾与注册表不符，说明被外层脚本的环境变量覆盖了。
 
 **失败**（`err+module` / `err+loaddll`）：
 
@@ -685,7 +790,7 @@ grep -E 'err:|not found' main-only.log | head -30
 ### 7.3 判读清单
 
 ```bash
-# A) 有 native 有 builtin 混着加载同一个 DLL → override 混乱（★ 见 methodology.md §4）
+# A) 有 native 有 builtin 混着加载同一个 DLL → override 混乱
 grep -oE 'Loaded L"[^"]+".*: (native|builtin)' all.log \
   | sed -E 's/Loaded L"([^"]+)".*: (native|builtin)/\1 \2/' | tr 'A-Z' 'a-z' \
   | sort | uniq -c | awk '{print $2, $3, $1}' | sort | awk 'seen[$1]++' 
@@ -695,6 +800,20 @@ grep 'trace:loaddll:Loaded' all.log | grep -viE 'system32|syswow64|windows' | he
 
 # C) 加载顺序异常：先加载了业务 DLL 才发现缺基础 DLL
 grep -n 'import_dll\|trace:loaddll:Loaded' all.log | tail -40
+```
+
+**A) 的成因与修法**（★ 两套 override 语法混用是最常见原因）：
+
+- **注册表**（`HKCU\Software\Wine\DllOverrides`）用**全单词**：`native,builtin` / `native` / `builtin`。
+- **环境变量**（`WINEDLLOVERRIDES`）只接受**单字符缩写**：`n` / `b` / `n,b`；多个 DLL 之间用**分号**分隔，逗号是分隔「同一 DLL 的加载顺序」的。
+- 典型写错：在环境变量里写 `native,builtin`（无效）、用逗号分隔不同 DLL（`comdlg32,shell32=n,b` 被解析成语义错乱）、shell 里分号没加引号被 bash 当命令分隔符。
+
+```bash
+# 修法：清掉混乱项后按注册表语法重设
+WINEPREFIX=$WINEPREFIX wine reg delete 'HKCU\Software\Wine\DllOverrides' /v <DLL名> /f
+WINEPREFIX=$WINEPREFIX wine reg add 'HKCU\Software\Wine\DllOverrides' \
+  /v <DLL名> /t REG_SZ /d 'native,builtin' /f
+unset WINEDLLOVERRIDES      # ★ 确保不再被环境变量压制
 ```
 
 ★ **最常见的误判**：看到日志里有一堆 `not found` 就以为程序缺很多库。**实际上只有主程序进程（步骤 4 的 `$MAIN`）的 `not found` 才是致命的**；`services.exe` / `explorer.exe` 这些 Wine 自带进程报缺 DLL 是常态，不影响你的程序。
@@ -982,8 +1101,9 @@ bash run.sh
 ★ 中文方块/乱码不一定是 locale，可能是缺 CJK 字体：
 
 ```bash
-# 装 CJK 字体（★ 见 methodology.md §3.1）
+# 装 CJK 字体（中日韩字体；中文界面显示成方块/问号时用）
 WINEPREFIX="$HOME/wineprefixes/app" winetricks -q cjkfonts
+# 微软核心字体（Arial/Times/宋体替代等；界面字体错位、PDF 导出字形异常时用）
 WINEPREFIX="$HOME/wineprefixes/app" winetricks -q corefonts
 
 # 确认 prefix 里的字体
@@ -1105,7 +1225,16 @@ cat /proc/sys/user/max_user_namespaces 2>/dev/null || true
 
 **症状**：以上所有方法都试过，prefix 状态仍然诡异——启动即崩、注册表读不到、`alldlls=default` 也救不回、装任何运行库都失败、日志里充满无法解释的错误。
 
-**根因**：prefix 被深度污染。可能是：早期用旧版 Wine 建的（见 methodology.md §2.5）、`wineboot -u` 跨大版本升级失败过、被某个安装器写坏注册表、手动改 `user.reg` 时格式出错。
+**根因**：prefix 被深度污染。可能是：`wineboot -u` 跨大版本升级失败过、被某个安装器写坏注册表、手动改 `user.reg` 时格式出错，或者**早期用旧版 Wine 建的**。
+
+★ **关于"旧版 Wine 建的 prefix"**：Wine **不保证新版本能读懂旧版本建的 prefix**。Wine 1.x / 2.x 时代的老 prefix 缺现代 Wine 期望的注册表键和 DLL，升级后常见症状是启动器报缺 `kernel32`、注册表项读不到、界面乱码。判据：
+
+```bash
+# system.reg 里没有 #arch 行 → 1.x 时代建的
+grep -c '#arch' "$WINEPREFIX/system.reg"        # 返回 0 即为 1.x 时代
+```
+
+`wineboot -u` 能修一部分，但**不保证**修好。【社区】结论：**跨大版本升级 Wine 时，新建 prefix 重装软件，比修旧 prefix 更快更可靠。**
 
 ★ **重建前必做：备份 `user.reg`。** `user.reg` 里有你所有的 DLL override、Direct3D 配置、窗口位置、软件自己的注册表项（**专业软件的许可信息常存在这里，丢了要重新激活**）。
 
@@ -1156,7 +1285,7 @@ export NEW="$HOME/wineprefixes/${APP}-new"
 
 # 1) 用新目录，★ 不要立刻删旧的（万一新 prefix 也失败，还能回退）
 export WINEPREFIX="$NEW"
-export WINEARCH=win64        # ★ 创建前确认好架构，之后不可改（见 methodology.md §2.2）
+export WINEARCH=win64        # ★ 创建前确认好架构，之后不可改（win32 / win64 只能二选一）
 wineboot -u
 
 # 2) 验证架构
@@ -1165,7 +1294,8 @@ grep '#arch' "$NEW/system.reg"
 # 3) 按 §12.1 记录的清单，逐个装回运行库（★ 报什么装什么，别全装）
 WINEPREFIX="$NEW" winetricks -q vcrun2022 corefonts cjkfonts
 
-# 4) 照抄 override（★ 注册表用全单词语法，见 methodology.md §4.3）
+# 4) 照抄 override（★ 注册表用全单词语法：native,builtin / native / builtin；
+#    环境变量 WINEDLLOVERRIDES 只接受 n / b / n,b 缩写，两套不要混）
 WINEPREFIX="$NEW" wine reg add 'HKCU\Software\Wine\DllOverrides' \
   /v msvcrt /t REG_SZ /d 'native,builtin' /f
 
@@ -1284,12 +1414,12 @@ grep -nE 'WM_SYSCOMMAND|handle_nc_hit_test' win.log | tail -40
 | 启动即崩，0xc000001d | §2.2（CPU 指令集） |
 | 卡住不动，CPU 0% 或 100% | §5（线程快照）、§3（死锁）、§11（D-Bus） |
 | 卡在「正在初始化」 | §11、§3、§5 |
-| 内存持续暴涨直到被 OOM kill | §6（`+loaddll` 计数）、methodology.md §4.5（UCRT 转发器） |
+| 内存持续暴涨直到被 OOM kill | §6（`+loaddll` 计数 + UCRT 转发器根因与修复） |
 | 窗口没有最小化/最大化/关闭三按钮 | §13.1（自绘标题栏 + 无 DWM → 虚拟桌面） |
 | 点"还原"要点很多次才生效 | §13.2（虚拟桌面贴边 → `f012` 命中测试） |
 | 界面语言不对 / 中文乱码 | §10（locale）、§10.4（字体） |
-| override 设了没效果 | methodology.md §4 |
-| 3D 视口黑屏 / 极慢 | methodology.md §5（渲染器、llvmpipe、DXVK） |
+| override 设了没效果 | §7.1（看日志行尾 native/builtin）、§7.3（override 混乱的成因与修法） |
+| 3D 视口黑屏 / 极慢 | 图形栈（渲染器 opengl/vulkan/gdi/no3d、llvmpipe 软件渲染判定、DXVK）见本 skill 的 methodology.md |
 | 怎么都修不好 | §12（重建 prefix） |
 
 ---

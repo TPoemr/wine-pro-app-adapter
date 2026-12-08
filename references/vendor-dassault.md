@@ -333,7 +333,16 @@ CATIA 的许可 / 认证弹窗（见 §3.2、§4.2）非常适合用这个模式
 wine reg add 'HKCU\Software\Wine\DllOverrides' /v vcruntime140 /d 'native,builtin' /f
 ```
 
-> **切记**：不要在**环境变量**里写 `native,builtin`。详见 `vendor-originlab.md`。
+> **切记**：不要在**环境变量**里写 `native,builtin`——那是**注册表语法**。环境变量 `WINEDLLOVERRIDES` 只接受 `n` / `b` / `n,b` 这类缩写，多个 DLL 之间用**分号**分隔（逗号是分隔「同一 DLL 的加载顺序」的）。正确写法：
+>
+> ```bash
+> # ✓ 环境变量（缩写）
+> export WINEDLLOVERRIDES="mscoree=n,mshtml=b"
+> # ✓ 注册表（全单词）
+> wine reg add 'HKCU\Software\Wine\DllOverrides' /v vcruntime140 /t REG_SZ /d 'native,builtin' /f
+> ```
+>
+> ★ **不要用环境变量写 `vcruntime140=n`**——强制 native 之后失去 builtin 兜底，只要有一个转发器不到位就直接硬失败，反而死得更早。
 
 这属于 **VC++ 140 通用问题**，AutoCAD / Adobe / CATIA 的 `vcrun2019` 依赖同样适用。
 

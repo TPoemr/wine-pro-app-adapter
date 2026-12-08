@@ -1,7 +1,13 @@
 ---
 name: wine-pro-app-adapter
-description: 在 Linux 上用 Wine 安装、适配和排查 Windows 专业软件（Autodesk AutoCAD、Adobe Photoshop、Dassault CATIA/SolidWorks、OriginLab Origin 等 CAD/CAE/科学计算/创意类软件）。当用户要把 Windows 专业软件装到 Linux、排查 Wine 启动失败/OOM 内存暴涨/DLL 缺失/窗口缺少最小化最大化关闭按钮/还原按钮点击无效/界面变英文/任务栏图标不对/卡在"正在初始化"/黑屏花屏、或需要为新软件生成 Wine 启动器时使用。涵盖 prefix 管理、VC++/UCRT 运行库修复、DLL override 配置、虚拟桌面、Wayland/X11 图形栈、D-Bus 死锁规避与系统化诊断。
-agent_created: true
+description: 在 Linux 上用 Wine 安装、适配和排查 Windows 专业软件（Autodesk AutoCAD、Adobe Photoshop、Dassault CATIA、OriginLab Origin 等 CAD/CAE/科学计算/创意类软件）。当用户要把 Windows 专业软件装到 Linux、排查 Wine 启动失败/OOM 内存暴涨/DLL 缺失/窗口缺少最小化最大化关闭按钮/还原按钮点击无效/界面变英文/任务栏图标不对/卡在"正在初始化"/黑屏花屏、或需要为新软件生成 Wine 启动器时使用。涵盖 prefix 管理、winetricks、VC++/UCRT 运行库修复、DLL override 配置、虚拟桌面、Wayland/X11 图形栈、D-Bus 死锁规避与系统化诊断。Do NOT use for software with a native Linux build, for Steam/Proton gaming (use Proton directly), for pure Windows-side troubleshooting, or for generic Linux system administration unrelated to Wine.
+license: MIT
+compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
+metadata:
+  author: TPoemr
+  version: "2.0.0"
+  repository: https://github.com/TPoemr/wine-pro-app-adapter
+  standard: https://agentskills.io/specification
 ---
 
 # Wine 专业软件适配
@@ -16,13 +22,13 @@ agent_created: true
 
 按顺序排查，多数问题会在某一层定位到：
 
-| 层 | 补什么 | 典型症状 | 详见 |
+| 层 | 补什么 | 典型症状 | 详见（精确到章节） |
 |---|---|---|---|
-| 1 · prefix 与运行库 | 独立 prefix、VC++/UCRT 转发器、DLL override | OOM 内存暴涨、DLL 缺失、启动即退 | `references/methodology.md` |
-| 2 · 图形栈 | EGL/Mesa 驱动选择、渲染后端 | 黑屏、花屏、3D 不可用 | `references/methodology.md` |
-| 3 · 窗口与 DWM | 虚拟桌面、三按钮命中 | 无最小化/最大化/关闭、还原要点很多次 | `references/vendor-*.md` |
-| 4 · 会话与输入 | Wayland app_id、locale | 界面英文、任务栏图标分裂 | `references/diagnostics.md` |
-| 5 · 稳定性兜底 | D-Bus 死锁规避、内存上限 | 永远卡在"正在初始化"、拖垮桌面 | `references/diagnostics.md` |
+| 1 · prefix 与运行库 | 独立 prefix、VC++/UCRT 转发器、DLL override | OOM 内存暴涨、DLL 缺失、启动即退 | `methodology.md` §2（prefix）、§3（winetricks）、§4（override 语法）、§4.5（UCRT 转发器） |
+| 2 · 图形栈 | EGL/Mesa 驱动选择、渲染后端 | 黑屏、花屏、3D 不可用 | `methodology.md` §5；`diagnostics.md` §2（错误码） |
+| 3 · 窗口与 DWM | 虚拟桌面、三按钮命中 | 无最小化/最大化/关闭、还原要点很多次 | `diagnostics.md` §13（窗口诊断）；`vendor-*.md` §5 |
+| 4 · 会话与输入 | Wayland app_id、locale | 界面英文、任务栏图标分裂 | `diagnostics.md` §10（locale）；`methodology.md` §5 |
+| 5 · 稳定性兜底 | D-Bus 死锁规避、内存上限 | 永远卡在"正在初始化"、拖垮桌面 | `diagnostics.md` §11（D-Bus）、§12（重建 prefix） |
 
 ## 工作流
 
@@ -35,16 +41,50 @@ agent_created: true
 3. **查 Wine Bug Tracker**：https://bugs.winehq.org 搜软件名。
 4. **判断可行性**：官方明确不支持时（如 Autodesk 官方声明 Wine 不在支持范围），仍可尝试，但要告知用户无稳定性保证。
 
-**厂商文档未覆盖目标产品时的处理**（如同属达索的 SolidWorks）：四份 vendor 文档只覆盖 AutoCAD、Photoshop、CATIA、Origin。遇到其它产品时：
+**厂商文档未覆盖目标产品时**（如同属达索的 SolidWorks）：四份 vendor 文档只覆盖 AutoCAD、Photoshop、CATIA、Origin。遇其它产品**只复用跨软件通用项**（虚拟桌面、UCRT 三件套、DLL 大小写、Wayland app_id、wine-nobus、内存上限）；**产品专属 workaround 不可套用**（如 CATIA 的 `ClientSideGraphics=N`）；专属结论必须回 AppDB / Bugzilla 现查。
 
-- **只复用跨软件通用项**：虚拟桌面、UCRT 三件套、DLL 大小写、Wayland app_id、wine-nobus、内存上限——这些对所有软件都适用。
-- **不要套用产品专属 workaround**：如 CATIA 的 `ClientSideGraphics=N`、Windows ME 降级、句柄上限，只对 CATIA 有效，套到别的产品上可能适得其反。
-- **产品专属结论必须现查**：回 AppDB 和 Bugzilla 搜该产品的实际报告，不要从相邻产品推断。
+### 阶段 1：备份、前置检查与环境搭建
 
-### 阶段 1：搭建环境
+#### 1.0 先备份（任何写 prefix 的操作之前）
+
+本 skill 的脚本大多会**写入 prefix**（改注册表、装 DLL、建硬链接）。动手前先冷备关键文件，否则出问题无法回滚：
 
 ```bash
-# 探测环境是否就绪（wine 二进制、prefix、32 位库、会话类型）
+P=<prefix 路径>
+ts=$(date +%Y%m%d-%H%M%S)
+cp -a "$P/user.reg"   "$P/user.reg.bak-$ts"     # DLL override、注册表修改都在这
+cp -a "$P/system.reg" "$P/system.reg.bak-$ts"   # prefix 架构、系统级设置
+```
+
+- **最小备份**：`user.reg` 就够回滚绝大多数 override 问题。
+- **完整备份**：整个 prefix 目录（`cp -a "$P" "$P.bak-$ts"`），占空间大但可整体回退。
+- **不要靠 `wineboot -u` 当回滚手段**——在定制 Wine 上它是破坏性的（见下）。
+- 回滚方法、卸载流程、彻底重置的完整步骤见 `references/vendor-originlab.md`「回滚与卸载」一节。
+
+#### 1.1 前置依赖检查
+
+**不要假设工具已安装。** 必需项（缺则按发行版补装）：
+
+```bash
+# Debian/Ubuntu
+sudo apt install wine winetricks cabextract curl
+# Fedora
+sudo dnf install wine winetricks cabextract curl
+```
+
+- `cabextract`：`install-ucrt-fwd.sh` 解 cab 用
+- `curl`：下载微软 vc_redist 用
+- `python3`：多个脚本解析注册表/日志用（通常自带）
+- `unshare` / `systemd-run`：`wine-nobus.sh` 和内存上限用（util-linux / systemd 自带）
+- `vulkaninfo` / `glxinfo`：诊断图形栈，可选（`vulkan-tools mesa-utils`）
+
+**权限边界**：本 skill 的脚本都**不需要 root**。唯一例外是改 `/etc/security/limits.conf`（CATIA 句柄上限），应只对运行该软件的用户生效，不要用 `* -` 影响全局。
+
+**32 位运行库**：跑 32 位程序需要 `libfreetype.so` 等库，`wine-env-probe.sh` 会检查并报出缺失。
+
+#### 1.2 环境探测
+
+```bash
 scripts/wine-env-probe.sh --prefix <prefix路径> --exe <exe相对路径>
 ```
 
@@ -127,15 +167,24 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
     --mem-max 5G --out ~/.local/bin/myapp
 ```
 
-### 阶段 5：验证
+### 阶段 5：验收（可执行清单，不是"看着像能用"）
 
-**"能安装"和"能用"是两回事。** 依次验证：
+**"能装"和"能用"是两回事。** 逐项打勾，任一项未达标就回到对应阶段返工：
 
-1. 模块加载数正常（`diag-dll-load.sh` 看 import_dll 错误应为 0）
-2. 核心功能可用（建模/绘图/拟合/3D）
-3. 保存与导出文件正常
-4. 窗口行为正常（三按钮、还原、最大化）
-5. 长期稳定（休眠唤醒、多窗口、更新后不炸）
+| # | 检查项 | 量化判据 | 未达标回退到 |
+|---|---|---|---|
+| 1 | 依赖加载完整 | `diag-dll-load.sh` 的 `import_dll` 错误数 **= 0**；模块数 **≥ 100**（约 40 说明卡在依赖加载） | 阶段 1（UCRT + 大小写） |
+| 2 | 内存稳定 | 启动后 RSS 平稳，**不出现每秒数百 MiB 线性增长**；峰值在软件合理范围 | 阶段 1 / 3 |
+| 3 | 核心功能 | 实际完成一次代表性操作（建模 / 绘图 / 拟合 / 3D 渲染），**不是只看界面出来** | 阶段 2（图形栈） |
+| 4 | 文件读写 | 保存 → 关闭 → 重新打开，内容完整；导出目标格式成功 | 阶段 1（运行库） |
+| 5 | 窗口行为 | 三按钮可点；最大化 ↔ 还原一次生效；无卡死 | 阶段 3（虚拟桌面） |
+| 6 | 交互语言 | 界面为期望语言；中文不显示方框 | 阶段 4（locale/字体） |
+| 7 | 任务栏 | 图标正确、不与其它窗口混组 | 阶段 4（app_id） |
+| 8 | 长期稳定 | 最小化再恢复、切多窗口、休眠唤醒后仍正常 | 阶段 5（兜底） |
+
+**建立基线**：首次跑通后记录一组数字（模块数 / import_dll 错误数 / RSS 峰值 / Wine 版本），写进你自己的部署笔记。以后升级 Wine 或软件版本，拿新数字和基线比，退化立刻可见。
+
+**验收不通过时的纪律**：不要连续试多个改动。一次只改一层，改完重跑第 1 项确认没有引入新问题，再往下走。
 
 ## 脚本速查
 
@@ -159,20 +208,30 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 | 文件 | 内容 | 何时加载 |
 |---|---|---|
 | `references/methodology.md` | Wine 通用方法论：构建选择、prefix 管理、winetricks、override 语法、图形栈、社区工具、安全边界 | 搭建环境、理解机制时 |
-| `references/diagnostics.md` | 诊断手册：WINEDEBUG、错误码、死锁、崩溃、OOM、脚本静默退出、陈旧 socket、locale、D-Bus | 排查具体故障时 |
+| `references/diagnostics.md` | 诊断手册：WINEDEBUG、错误码、死锁、崩溃、OOM、脚本静默退出、陈旧 socket、locale、D-Bus、窗口诊断 | 排查具体故障时 |
+| `references/glossary.md` | 术语表：prefix/WINEARCH/WoW64/API set 转发器/DWM/命中测试/app_id/native vs builtin/llvmpipe/D-Bus 锁反转 | 遇到不认识的术语时 |
+| `references/compatibility.md` | 版本矩阵：Wine 版本 × 软件版本 × 评级、已知回归版本、升级 Wine 检查步骤、环境快照 | 选版本、升级 Wine 前 |
 | `references/vendor-autodesk.md` | Autodesk：官方立场、AppDB 评级、workaround、虚拟桌面实测 | 适配 AutoCAD/Revit/3ds Max 时 |
 | `references/vendor-adobe.md` | Adobe：CC 安装器补丁、CS6 方案、登录页绕过 | 适配 Photoshop/Illustrator 时 |
 | `references/vendor-dassault.md` | 达索 CATIA：句柄限制、OpenGL 认证弹窗、渲染闪烁。**SolidWorks 未包含**，仅可参考其中的通用项 | 适配 CATIA 时 |
-| `references/vendor-originlab.md` | OriginLab 完整案例：OOM 根因链、修复三件套、诊断工具链 | 适配 Origin 或作为新软件模板时 |
+| `references/vendor-originlab.md` | OriginLab 完整案例：OOM 根因链、修复三件套、诊断工具链、回滚与卸载 | 适配 Origin 或作为新软件模板时 |
 
 ## 关键原则
 
+**执行边界**
 1. **先查再动手**。AppDB 和 Wine Bug Tracker 往往已有现成答案，自己试错成本极高。
-2. **区分"能装"和"能用"**。安装器跑完只是第一步，功能完整和长期稳定是另外两步。
-3. **每一层独立验证**。VC++ 转发器、大小写、override 是三个独立检查点，缺一都会重现症状。
-4. **沙箱不是桌面**。AI 在沙箱里可能根本跑不起被测程序，此时在沙箱里得出的结论全部无效，要用宿主机交叉验证。
-5. **判断成败看模块数和进程状态，不要只看错误数**。wineserver 多进程写同一日志，总错误数会被服务进程噪音误导。
+2. **官方明确不支持时如实告知**。Autodesk 官方声明 Wine 不在支持范围，能跑起来不等于有稳定性保证。
+3. **沙箱不是桌面**。AI 在沙箱里可能根本跑不起被测程序，此时在沙箱里得出的结论全部无效，要用宿主机交叉验证。
+
+**脚本纪律**
+4. **写 prefix 之前先备份**。`user.reg` 是所有 override 和注册表修改的载体，改坏了没有备份就只能重建 prefix。
+5. **用 `set -uo pipefail` 而非 `set -e`**。`set -e` 下 `pgrep` 无匹配返回 1 会让脚本静默退出，表现为"应用打不开且无任何日志"。所有可能返回非零的命令要 `|| true` 或改写成 `if`。
 6. **不要在启动器里调 `wineserver -k`**。它会杀掉该 prefix 下所有进程（包括刚启动的程序），并可能留下陈旧 socket。
-7. **用 `set -uo pipefail` 而非 `set -e`**。`set -e` 下 `pgrep` 无匹配返回 1 会让脚本静默退出，表现为"应用打不开且无任何日志"。所有可能返回非零的命令要 `|| true` 或改写成 `if`。
-8. **官方明确不支持时如实告知**。Autodesk 官方声明 Wine 不在支持范围，能跑起来不等于有稳定性保证。
-9. **区分来源可信度**。references/ 里的论断用【官方】【AppDB】【社区】【本项目实测】标注——【官方】可直接依赖，【社区】和【本项目实测】是"可尝试的配方"而非保证，跨软件复用时尤其要谨慎。
+
+**验证纪律**
+7. **每一层独立验证**。VC++ 转发器、大小写、override 是三个独立检查点，缺一都会重现症状。一次只改一层，改完重跑验收第 1 项。
+8. **判断成败看模块数和进程状态，不要只看错误数**。wineserver 多进程写同一日志，总错误数会被服务进程噪音误导。
+
+**知识可信度**
+9. **区分来源等级**。references/ 里的论断用【官方】【AppDB】【社区】【本项目实测】标注——【官方】可直接依赖；【社区】和【本项目实测】是"可尝试的配方"而非保证，跨软件复用时尤其要谨慎。
+10. **产品专属 workaround 不可跨产品套用**。vendor 文档只覆盖 4 个产品，遇其它产品只复用通用项，专属结论回 AppDB 现查。

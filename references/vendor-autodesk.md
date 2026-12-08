@@ -291,7 +291,7 @@ http://127.0.0.1:36677/ui/v1/lgs.html?...
 
 在系统浏览器（Chrome / Firefox）里打开这个地址完成登录。
 
-**同类问题**：Adobe CC 安装器的 IE9 伪装补丁（见 `vendor-adobe.md` §4）根因完全相同——这是 **Wine MSHTML / Gecko 对 IE 版本探测的通病**，不是 Autodesk 独有。
+**同类问题**：Adobe CC 安装器的 IE9 伪装补丁是同一根因——这是 **Wine MSHTML / Gecko 对 IE 版本探测的通病**，不是 Autodesk 独有。Adobe 侧的具体补丁与实测细节见本 skill 的 `vendor-adobe.md`。
 
 ### 5.4 用 winelib 写小工具关弹窗 / 摆窗口
 
@@ -326,7 +326,15 @@ cp acad_window_fix.exe "$HOME/.local/lib/autocad/"
 wine reg add 'HKCU\Software\Wine\DllOverrides' /v vcruntime140 /d 'native,builtin' /f
 ```
 
-这属于 **VC++ 140 的通用问题**，同样适用于 AutoCAD / Adobe 的 `vcrun2019` 依赖。详见 `vendor-originlab.md` 的 OOM 根因链章节，那里有完整的三件套修复方案。
+这属于 **VC++ 140 的通用问题**，同样适用于 AutoCAD / Adobe 的 `vcrun2019` 依赖。**"三件套修复"要点**（缺一重现故障）：
+
+1. **提取转发器**：从微软官方 `vc_redist.x86.exe` / `vc_redist.x64.exe` 的 **`a10` cab** 提取 `api-ms-win-crt-*` / `api-ms-win-core-*` 转发器与 VC++ DLL；★ cab 内文件名用下划线（`api_ms_win_crt_X_l1_1_0.dll`），**必须改回连字符名**（`api-ms-win-crt-X-l1-1-0.dll`）；x64 拷进 `drive_c/windows/system32`，x86 拷进 `syswow64`。
+2. **大小写硬链接**：用硬链接补大写 DLL 名（见 §5.6），ext4 大小写敏感会让程序按大写名找不到 DLL。
+3. **环境变量收敛**：`WINEDLLOVERRIDES` 只保留必要项，且只接受 `n` / `b` / `n,b` 缩写；`native,builtin` 必须写注册表。
+
+★ **不要用环境变量写 `vcruntime140=n`**——强制 native 之后失去 builtin 兜底，只要有一个转发器不到位就直接硬失败，反而死得更早。
+
+自动化脚本见本 skill 的 `scripts/install-ucrt-fwd.sh`；Origin 案例的完整实测数据（OOM 根因链、修复前后指标对比）见本 skill 的 `vendor-originlab.md`。
 
 ### 5.6 ext4 大小写敏感导致 DLL 找不到
 
