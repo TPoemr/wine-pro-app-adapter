@@ -157,7 +157,9 @@ xdg-open "https://accounts.adobe.com/..."
 # CC 2015+ 建议
 winetricks -q dxvk vcrun2019 dotnet48
 
-# 关闭硬件加速（部分 CC 版本启动崩溃）
+# 关闭客户端侧图形（部分 CC 版本启动崩溃时尝试）
+# 注意：ClientSideGraphics 是 Wine X11 Driver 的通用键，不是 CATIA 专属 workaround；
+# 本条未在本项目 Photoshop 上实测，属可尝试配方，不要当成确定解法。
 wine reg add 'HKCU\Software\Wine\X11 Driver' /v ClientSideGraphics /d N /f
 ```
 
@@ -270,7 +272,7 @@ wine explorer /desktop=App,1792x1120 app.exe   # 或 1600x1000
 
 ### 5.4 用 winelib 写小工具关弹窗 / 摆窗口
 
-模式文件：`acad_window_fix.c`（同样适用于 Photoshop 的 CC 弹窗）。
+模式思路（早期实验文件名 `acad_window_fix.c`，源码未随 skill 分发，需自行编写；同样适用于 Photoshop 的 CC 弹窗）。
 
 1. `EnumWindows` 找主窗口和 IE 弹窗。
 2. 对**弹窗** `PostMessage(hwnd, WM_CLOSE, 0, 0)`。
@@ -327,4 +329,4 @@ ln msvcp140.dll    MSVCP140.dll
 | 【社区】 | Tom's Hardware：PhialsBasement 补丁让 Photoshop 2021/2025 在 Linux 上跑起来 | https://www.tomshardware.com/software/linux/developer-patches-wine-to-make-photoshop-2021-and-2025-run-on-linux-adobe-creative-cloud-installers-finally-work-thanks-to-html-javascript-and-xml-fixes |
 | 【社区】 | CrossOver：Photoshop CS6（Limited Functionality，最后测试 26.3.0 macOS） | https://www.codeweavers.com/compatibility/crossover/adobe-photoshop-cs6 |
 | 【社区】 | CrossOver：Photoshop CC 2019（Will Not Install） | https://www.codeweavers.com/compatibility/crossover/adobe-photoshop-cc-2019 |
-| 【本项目实测】 | 登录白框 / 虚拟桌面 / 尺寸留余量 / winelib 小工具 / UCRT / 大小写敏感 | 本文档 §5 |
+| 【本项目实测·跨软件通用】 | 登录白框 / 虚拟桌面 / 尺寸留余量 / winelib 小工具 / UCRT / 大小写敏感 —— **在 AutoCAD/Origin 上实测，Photoshop 本身未实测**，机制通用但非本产品证据 | 本文档 §5 |

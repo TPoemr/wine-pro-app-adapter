@@ -45,27 +45,27 @@ Wine 的常驻服务进程，管理一个 prefix 下的所有 Wine 进程、共�
 - **native**：Windows 原版 DLL（微软真品，或软件自带）
 - **builtin**：Wine 自己重新实现的同名 DLL
 
-选择逻辑：应用自带 DLL 被 Wine 内置实现错误替换时用 `native`；Wine 有稳定实现时用 `builtin`。**两套书写语法不可混用**（见下）。
+选择逻辑：应用自带 DLL 被 Wine 内置实现错误替换时用 `native`；Wine 有稳定实现时用 `builtin`。两处配置语法相似，约定写法不同（见下）。
 
-### WINEDLLOVERRIDES（环境变量语法）
-格式是**单字符**：`n`=native、`b`=builtin。
-- 逗号分隔**加载顺序**：`n,b` = 先试 native，失败回落 builtin
-- 分号分隔**不同 DLL**：`comdlg32=n,b;shell32=b`
+### WINEDLLOVERRIDES（环境变量）
+Wine 官方语法：`module[,module...]={native|builtin}[,{b|n}]`，**override 只首字母有效**（`n`=native、`b`=builtin），所以全单词也合法。约定用单字符：
+- `=` 后逗号分隔**加载顺序**：`n,b` = 先试 native，失败回落 builtin
+- 分号分隔**不同 DLL**：`comdlg32=n,b;shell32=b`；`=` 前逗号也可并列多 DLL（`shell32,shlwapi=b`）
 - 空值 = **禁用**该 DLL
 
 ```bash
-export WINEDLLOVERRIDES="mscoree=n,mshtml=b"
+export WINEDLLOVERRIDES="mscoree=n;mshtml=b"
 ```
 
-### DllOverrides（注册表语法）
+### DllOverrides（注册表）
 位置：`HKCU\Software\Wine\DllOverrides`，实际存在 prefix 的 `user.reg`。
-格式是**全单词**：`"native,builtin"`。
+约定**全单词**：`"native,builtin"`（Wine 同样按首字母解析，但统一写全词便于区分）。
 
 ```text
 "vcruntime140"="native,builtin"
 ```
 
-**★ 把 `native,builtin` 写进环境变量、或把 `n,b` 写进注册表，都会导致异常行为。** 这是本 skill 遇到最高频的坑。
+**★ 真正的坑是同一 DLL 在两处设了不同策略**：环境变量优先，注册表改了会像没生效。这是本 skill 遇到最高频的坑。
 
 ### API set 转发器
 Windows 10 起，许多系统 DLL 不再直接存在，而是通过 `api-ms-win-*.dll` 这类**转发器**间接指向真正的实现。微软真品的 VC++ 运行库重度依赖它们：
@@ -148,7 +148,7 @@ update-desktop-database ~/.local/share/applications
 ## E. 诊断术语
 
 ### WINEDEBUG
-控制 Wine 输出哪些调试日志。语法 `[class][+|-]channel[,...]`，class 取 `err`/`warn`/`fixme`/`trace`。常用：`+loaddll`（DLL 加载）、`+win,+user32`（窗口消息）、`+timestamp,+tid`（时序和线程）。
+控制 Wine 输出哪些调试日志。语法 `[class][+|-]channel[,...]`，class 取 `err`/`warn`/`fixme`/`trace`。常用：`+loaddll`（DLL 加载）、`+win,+user32`（窗口消息，本项目实测有效）、`+timestamp,+tid`（时序和线程）。X11 通道名是 `x11drv`（不是 `winex11`）；具体通道随 Wine 版本可能变化，用 `WINEDEBUG=+help` 查看当前构建的列表。
 
 ### import_dll
 Wine 加载器解析 DLL 导入表的过程。日志 `err:module:import_dll Library X (which is needed by Y) not found` 表示**在依赖解析阶段就失败**，程序根本没起来。

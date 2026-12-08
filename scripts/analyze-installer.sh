@@ -51,8 +51,8 @@ cleanup() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --file) FILE="${2:-}"; shift 2 ;;
-        --out)  OUT="${2:-}";  shift 2 ;;
+        --file) FILE="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --out)  OUT="${2:-}";  shift 2 2>/dev/null || shift ;;
         --keep) KEEP=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) printf '未知参数: %s\n' "$1" >&2; usage >&2; exit 2 ;;
@@ -441,11 +441,18 @@ fi
         printf '%b\n\n' "$NOTES"
     fi
 
-    printf '---\n\n'
+    printf '%s\n\n' '---'
     printf '## 附：原始导入表（去重，前 80 个）\n\n```\n'
     head -80 "$IMPORTS_FILE" 2>/dev/null
     printf '```\n'
-} > "$OUT" 2>/dev/null
+} > "$OUT"
+write_rc=$?
+# ★ P2 修复：报告写入失败必须报错退出，不能吞掉错误还打印"报告: ..."假成功
+if [ "$write_rc" -ne 0 ] || [ ! -s "$OUT" ]; then
+    printf '  ❌ 报告写入失败或为空: %s（退出码 %s）\n' "$OUT" "$write_rc" >&2
+    cleanup
+    exit 1
+fi
 
 printf '\n  报告: %s\n' "$OUT"
 printf '  风险项: %s 条\n' "$(wc -l < "$RISK_FILE" 2>/dev/null || echo 0)"

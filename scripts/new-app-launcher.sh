@@ -59,13 +59,13 @@ out=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --name)    app="${2:-}"; shift 2 ;;
-        --prefix)  prefix="${2:-}"; shift 2 ;;
-        --exe)     exe_rel="${2:-}"; shift 2 ;;
-        --vdesk)   vdesk="${2:-1792x1120}"; shift 2 ;;
-        --mem-max) mem_max="${2:-5G}"; shift 2 ;;
-        --arch)    arch="${2:-}"; shift 2 ;;
-        --out)     out="${2:-}"; shift 2 ;;
+        --name)    app="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --prefix)  prefix="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --exe)     exe_rel="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --vdesk)   vdesk="${2:-1792x1120}"; shift 2 2>/dev/null || shift ;;
+        --mem-max) mem_max="${2:-5G}"; shift 2 2>/dev/null || shift ;;
+        --arch)    arch="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --out)     out="${2:-}"; shift 2 2>/dev/null || shift ;;
         -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "未知参数: $1" >&2; echo "用 --help 看用法" >&2; exit 2 ;;
     esac
@@ -173,8 +173,18 @@ set -uo pipefail
 # 关卡 0: 基本变量
 # ------------------------------------------------------------------
 app_name="@@APP@@"
-prefix="${@@APP_UPPER@@_PREFIX:-@@PREFIX@@}"
-exe_rel="@@EXE@@"
+
+# ★ 生成时由 new-app-launcher.sh 用 printf %q 转义写入的字面量。
+# 放在裸赋值位置（不在双引号内），保证含 $(...) / 反引号 / 空格 / 分号的
+# 值在生成物里只是数据，不会被 shell 再次解释执行（见 P0 命令注入修复）。
+__DEF_PREFIX=@@PREFIX_Q@@
+__DEF_EXE=@@EXE_Q@@
+__DEF_VDESK=@@VDESK_Q@@
+__DEF_MEM_MAX=@@MEM_MAX_Q@@
+__DEF_ARCH=@@ARCH_Q@@
+
+prefix="${@@APP_UPPER@@_PREFIX:-$__DEF_PREFIX}"
+exe_rel="$__DEF_EXE"
 
 # Wine 运行时版本 (Neutron 的运行时目录名里带版本号, 如 11.10-240)
 runtime_ver="${NEUTRON_WINE_VERSION:-}"
@@ -282,8 +292,8 @@ if [ "${1:-}" = "--check" ]; then
     fi
     echo
     echo "  显示会话 : XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-(未设置)} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-(未设置)} DISPLAY=${DISPLAY:-(未设置)}"
-    echo "  虚拟桌面 : $([ "${@@APP_UPPER@@_NO_VDESK:-0}" = "1" ] && echo '关' || echo "开(${@@APP_UPPER@@_DESKTOP:-@@VDESK@@})")"
-    echo "  内存上限 : $([ -n "${@@APP_UPPER@@_NO_MEM_LIMIT:-}" ] && echo '关' || echo "${@@APP_UPPER@@_MEM_MAX:-@@MEM_MAX@@}")"
+    echo "  虚拟桌面 : $([ "${@@APP_UPPER@@_NO_VDESK:-0}" = "1" ] && echo '关' || echo "开(${@@APP_UPPER@@_DESKTOP:-$__DEF_VDESK})")"
+    echo "  内存上限 : $([ -n "${@@APP_UPPER@@_NO_MEM_LIMIT:-}" ] && echo '关' || echo "${@@APP_UPPER@@_MEM_MAX:-$__DEF_MEM_MAX}")"
     echo
     echo "  建议先跑: wine-env-probe.sh --prefix \"$prefix\" --exe \"$exe_rel\""
     exit 0
@@ -303,7 +313,7 @@ fi
 export WINEPREFIX="$prefix"
 # ★ WINEARCH 在 prefix **创建时就确定且不可更改** —— 这里只能与 prefix 的
 #   #arch 一致; 改了也不会重建已有 prefix 的架构。
-export WINEARCH=@@ARCH@@
+export WINEARCH="$__DEF_ARCH"
 export WINEDEBUG="${WINEDEBUG:--all}"
 export WINESERVER="$winebin/wineserver"
 export PATH="$winebin:$PATH"
@@ -364,15 +374,16 @@ export LANG="${LANG:-}"
 # wineserver 被 `wineserver -k` 杀掉后, /tmp/.wine-<uid>/server-*/ 目录会残留。
 # 下次启动时 wine 会去连这个死掉的 socket, 表现为**应用打不开**。
 # 只删"没有 socket 文件"的目录 —— 有 socket 说明 wineserver 还活着, 不能动。
+# ★ 只检测并告警，绝不自动 rm ★
+# 与 wine-env-probe.sh §7 保持一致：并发启动时 wineserver 可能已建目录但
+# 尚未建 socket，自动删除会破坏正在启动的 prefix。请在确认无 wine 程序
+# 运行时手动删除告警里的目录。
 if [ -d "/tmp/.wine-$(id -u)" ]; then
     for d in "/tmp/.wine-$(id -u)"/server-*; do
         [ -d "$d" ] || continue
         if [ ! -S "$d/socket" ]; then
-            # ★ 用 if 而不是 `rm && echo` —— 后者在 rm 失败时返回非零,
-            #   配合 set -e 会让脚本静默退出。★
-            if rm -rf "$d" 2>/dev/null; then
-                echo "  已清理陈旧 wineserver socket: $(basename "$d")" >&2
-            fi
+            echo "  ⚠️  陈旧 wineserver 目录: $d" >&2
+            echo "     若确认无 wine 程序在运行，可手动: rm -rf \"$d\"" >&2
         fi
     done
 fi
@@ -462,7 +473,7 @@ fi
 #       要点很多次, 偶尔有一次落到按钮上才出现 f120 = SC_RESTORE
 #   把虚拟桌面改成比屏幕小一圈, 三按钮就落在屏幕内部, 一次点击即可命中。
 #   用 diag-window-click.sh 可以量化验证 f012 / f120 的次数。
-vd_size="${@@APP_UPPER@@_DESKTOP:-@@VDESK@@}"
+vd_size="${@@APP_UPPER@@_DESKTOP:-$__DEF_VDESK}"
 if [ "${@@APP_UPPER@@_NO_VDESK:-0}" = "1" ]; then
     vd_mode="off(直接启动)"
     vd_args=()
@@ -502,7 +513,7 @@ log_file="$log_dir/@@APP@@-$(date +%Y%m%d-%H%M%S).log"
     echo "  MESA driver     : ${MESA_LOADER_DRIVER_OVERRIDE:-(autodetect)}"
     echo "  overrides       : $WINEDLLOVERRIDES"
     echo "  核数            : $(nproc 2>/dev/null || echo '?')"
-    echo "  MemoryMax       : ${@@APP_UPPER@@_MEM_MAX:-@@MEM_MAX@@}"
+    echo "  MemoryMax       : ${@@APP_UPPER@@_MEM_MAX:-$__DEF_MEM_MAX}"
     echo "  ---"
 } >> "$log_file" 2>/dev/null || true
 
@@ -545,7 +556,7 @@ fi
 # ★ 先探测 systemd user bus 是否可用 —— 不能用「应用退出码」来判断 ★
 #   因为应用被 OOM 杀掉时退出码也是非 0, 会被误当成 systemd-run 起不来,
 #   从而在**没有内存保护**的情况下把程序再跑一遍 (实测踩过)。
-mem_max="${@@APP_UPPER@@_MEM_MAX:-@@MEM_MAX@@}"
+mem_max="${@@APP_UPPER@@_MEM_MAX:-$__DEF_MEM_MAX}"
 used_limit="无"
 use_scope=0
 
@@ -580,8 +591,40 @@ fi
 
 # ------------------------------------------------------------------
 # 替换占位符 (用 bash 字符串替换, 不用 sed —— 避免 / 和 & 的转义地狱)
+#
+# ★ P0 命令注入修复 ★
+# 数据类参数一律先经 printf %q 转义，再填入模板里的裸赋值位置 (@@XXX_Q@@)，
+# 使 $() / 反引号 / 空格 / 引号 / 分号在生成物中只是字面数据，不会被 shell 执行。
+# 模板里残留的 @@XXX@@ 仅出现在注释/提示文本中，保留原值便于阅读。
+# 另外拒绝含 @@ 的值，防止参数内容充当占位符造成交叉注入。
 # ------------------------------------------------------------------
+for check_val in "$app" "$prefix" "$exe_rel" "$vdesk" "$mem_max" "$arch"; do
+    case "$check_val" in
+        *@@*)
+            echo "❌ 参数值不能包含 '@@'（占位符保留序列）: $check_val" >&2
+            exit 2 ;;
+    esac
+done
+
+# app / app_upper / arch 有严格白名单，转义后仍是纯字面量；其余按原样转义。
+q_app=$(printf '%q' "$app")
+q_app_upper=$(printf '%q' "$app_upper")
+q_prefix=$(printf '%q' "$prefix")
+q_exe=$(printf '%q' "$exe_rel")
+q_vdesk=$(printf '%q' "$vdesk")
+q_mem_max=$(printf '%q' "$mem_max")
+q_arch=$(printf '%q' "$arch")
+
 content="$template"
+# 先替换 _Q 系列（执行位，转义后的字面量）
+content="${content//@@APP_Q@@/$q_app}"
+content="${content//@@APP_UPPER_Q@@/$q_app_upper}"
+content="${content//@@PREFIX_Q@@/$q_prefix}"
+content="${content//@@EXE_Q@@/$q_exe}"
+content="${content//@@VDESK_Q@@/$q_vdesk}"
+content="${content//@@MEM_MAX_Q@@/$q_mem_max}"
+content="${content//@@ARCH_Q@@/$q_arch}"
+# 再替换普通占位符（仅注释/提示文本，保留可读性）
 content="${content//@@APP@@/$app}"
 content="${content//@@APP_UPPER@@/$app_upper}"
 content="${content//@@PREFIX@@/$prefix}"

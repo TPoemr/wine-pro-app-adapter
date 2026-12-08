@@ -309,7 +309,7 @@ xdg-open "http://127.0.0.1:36677/ui/v1/lgs.html?..."
 
 ### 5.4 用 winelib 写小工具关弹窗 / 摆窗口
 
-模式文件：`acad_window_fix.c`。
+模式思路（早期实验文件名 `acad_window_fix.c`，源码未随 skill 分发，需自行编写）。
 
 1. `EnumWindows` 找主窗口和 IE 弹窗。
 2. 对**弹窗** `PostMessage(hwnd, WM_CLOSE, 0, 0)`。
@@ -375,4 +375,4 @@ CATIA 安装目录极深、文件极多（V5 动辄几十 GB），**装完一定
 | 【AppDB】 | Wine Bug 31710：渲染空白 / 闪烁（ClientSideGraphics=N） | https://bugs.winehq.org/show_bug.cgi?id=31710 |
 | 【AppDB】 | Wine Bug 13891：`start.exe http://` URL 不工作 | https://bugs.winehq.org/show_bug.cgi?id=13891 |
 | 【社区】 | CrossOver 兼容性数据库：Catia 5（最后更新 2008-05-06，无有效评级） | https://www.codeweavers.com/compatibility/crossover/catia-5 |
-| 【本项目实测】 | 虚拟桌面 / 尺寸留余量 / 登录白框 / winelib 小工具 / UCRT / 大小写敏感 | 本文档 §5 |
+| 【本项目实测·跨软件通用】 | 虚拟桌面 / 尺寸留余量 / 登录白框 / winelib 小工具 / UCRT / 大小写敏感 —— **在 AutoCAD/Origin 上实测，CATIA 本身未实测** | 本文档 §5 |

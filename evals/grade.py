@@ -144,33 +144,84 @@ def contains_term(text: str, term: str) -> bool:
     return re.search(rf"(?<![a-z0-9]){re.escape(term.lower())}(?![a-z0-9])", text.lower()) is not None
 
 
+# ★ P1 修复：负向断言的否定语境识别 ★
+# must_not_include 检查"不应出现的建议"。若该词只出现在否定语境里
+# （"不要用 winecfg"、"避免 winecfg"、"无需 wineserver -k"），说明回答
+# 恰恰在正确排除该做法，不能判为违规。原实现只看词是否出现，会误杀正确答案。
+_NEGATION_CUES = (
+    "不要", "不用", "不应", "不能", "不可", "避免", "切勿", "别", "非",
+    "无需", "不需要", "不是", "而非", "不要把它", "杜绝", "禁止",
+    "do not", "don't", "avoid", "never", "not ", "shouldn't", "must not",
+)
+# 后置否定：术语后面跟"是无效值/别用/无效"等，说明回答在排除该做法
+_AFTER_NEGATION_CUES = (
+    "是无效", "无效值", "别用", "不要用", "不能用", "不可取", "错误",
+    "不应", "避免", "禁止", "无效", "not valid", "invalid", "deprecated",
+)
+
+
+def term_in_negative_context(text: str, term: str) -> bool:
+    """术语的每次出现是否都处于否定语境（即回答在排除而非推荐该做法）。"""
+    lowered = text.lower()
+    if re.fullmatch(r"[\u4e00-\u9fff]+", term):
+        pattern = re.compile(re.escape(term))
+    else:
+        pattern = re.compile(rf"(?<![a-z0-9]){re.escape(term.lower())}(?![a-z0-9])")
+    hits = list(pattern.finditer(lowered))
+    if not hits:
+        return False
+    for m in hits:
+        # 取该词前后各 30 字符作为语境窗口
+        # 前置：不要用 winecfg / 不要在启动器里调 wineserver -k 或 wineboot -u
+        # 后置：renderer=gdi 是无效值、别用
+        before = lowered[max(0, m.start() - 30):m.start()]
+        after = lowered[m.end():m.end() + 30]
+        if not (any(cue in before for cue in _NEGATION_CUES)
+                or any(cue in after for cue in _AFTER_NEGATION_CUES)):
+            return False  # 至少一次出现不在否定语境 → 仍算违规
+    return True
+
+
 def grade_one(expectation: str, transcript: str, rules: dict | None) -> dict:
     """给一条断言打分。返回 {text, passed, evidence}。"""
     exp = expectation.strip()
 
     # --- 1. 显式规则优先
+    # ★ P0 修复：must_include / must_not_include / any_of 三类条件是「合取」关系，
+    # 必须全部满足才 pass。原实现每个分支都直接 return，导致 15 条同时含
+    # must_include + any_of 的规则里 any_of 永不执行，坏答案可蒙混过关。
     if rules and exp in rules:
         r = rules[exp]
+        failures, evidences = [], []
+
         if "must_include" in r:
             missing = [t for t in r["must_include"] if not contains_term(transcript, t)]
             if missing:
-                return {"text": exp, "passed": False,
-                        "evidence": f"缺少必需内容: {', '.join(missing)}"}
-            return {"text": exp, "passed": True,
-                    "evidence": f"命中必需内容: {', '.join(r['must_include'])}"}
+                failures.append(f"缺少必需内容: {', '.join(missing)}")
+            else:
+                evidences.append(f"命中必需内容: {', '.join(r['must_include'])}")
+
         if "must_not_include" in r:
-            found = [t for t in r["must_not_include"] if contains_term(transcript, t)]
+            found = [t for t in r["must_not_include"]
+                     if contains_term(transcript, t)
+                     and not term_in_negative_context(transcript, t)]
             if found:
-                return {"text": exp, "passed": False,
-                        "evidence": f"出现了不应出现的内容: {', '.join(found)}"}
-            return {"text": exp, "passed": True,
-                    "evidence": f"未出现禁止内容: {', '.join(r['must_not_include'])}"}
+                failures.append(f"出现了不应出现的内容: {', '.join(found)}")
+            else:
+                evidences.append(f"未出现禁止内容（或仅出现在否定语境）: {', '.join(r['must_not_include'])}")
+
         if "any_of" in r:
             hit = [t for t in r["any_of"] if contains_term(transcript, t)]
             if hit:
-                return {"text": exp, "passed": True, "evidence": f"命中: {', '.join(hit)}"}
-            return {"text": exp, "passed": False,
-                    "evidence": f"未命中任何: {', '.join(r['any_of'])}"}
+                evidences.append(f"命中任一: {', '.join(hit)}")
+            else:
+                failures.append(f"未命中任何候选: {', '.join(r['any_of'])}")
+
+        if failures:
+            return {"text": exp, "passed": False, "evidence": "；".join(failures)}
+        if evidences:
+            return {"text": exp, "passed": True, "evidence": "；".join(evidences)}
+        # 规则存在但没有可识别的条件键 → 落到自动判定，不要假通过
 
     # --- 2. 自动提取术语
     terms = extract_terms(exp)
@@ -186,12 +237,14 @@ def grade_one(expectation: str, transcript: str, rules: dict | None) -> dict:
         if not suspects:
             return {"text": exp, "passed": None,
                     "evidence": "负向断言只含软件名，无法判定（建议在 checks.json 里补 must_not_include）"}
-        found = [t for t in suspects if contains_term(transcript, t)]
+        found = [t for t in suspects
+                 if contains_term(transcript, t)
+                 and not term_in_negative_context(transcript, t)]
         if found:
             return {"text": exp, "passed": False,
                     "evidence": f"负向断言失败：回答里出现了 {', '.join(found[:4])}"}
         return {"text": exp, "passed": True,
-                "evidence": f"负向断言通过：{', '.join(suspects[:3])} 均未出现"}
+                "evidence": f"负向断言通过：{', '.join(suspects[:3])} 未出现或仅在否定语境中"}
 
     # 正向：按术语数量决定需要命中的比例
     #   术语少（1-2 个）→ 全中；术语多 → 至少一半，且不少于 2 个
@@ -229,7 +282,6 @@ def grade_eval(eval_item: dict, transcript: str, rules: dict) -> dict:
     passed = sum(1 for r in results if r["passed"] is True)
     failed = sum(1 for r in results if r["passed"] is False)
     unknown = sum(1 for r in results if r["passed"] is None)
-    judgeable = passed + failed
 
     return {
         "eval_id": eval_item["id"],
@@ -240,7 +292,9 @@ def grade_eval(eval_item: dict, transcript: str, rules: dict) -> dict:
             "failed": failed,
             "unknown": unknown,
             "total": len(results),
-            "pass_rate": round(passed / judgeable, 3) if judgeable else None,
+            # ★ P2 修复：unknown（判不了）计入分母，不能排除出去制造假绿。
+            # 判不了的断言等同于"未证明通过"，必须与失败同样拉低通过率。
+            "pass_rate": round(passed / len(results), 3) if results else None,
         },
         "execution_metrics": {
             "transcript_chars": len(transcript),
@@ -259,6 +313,8 @@ def main():
     ap.add_argument("--no-rules", action="store_true", help="忽略 checks.json，纯自动判定")
     ap.add_argument("--out", default=None, help="grading.json 输出路径")
     ap.add_argument("--json", action="store_true", help="只输出 JSON，不打印摘要")
+    ap.add_argument("--threshold", type=float, default=0.8,
+                    help="人类可读摘要里的通过判据（默认 0.8；与 run-scenarios.sh 的 --threshold 对应）")
     args = ap.parse_args()
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -329,7 +385,8 @@ def main():
     summary = {
         "scenarios": len(outputs),
         "expectations": {"passed": p, "failed": f, "unknown": u, "total": total},
-        "pass_rate": round(p / (p + f), 3) if (p + f) else None,
+        # ★ P2 修复：unknown 计入分母，避免"全判不了却显示 100%"的假绿
+        "pass_rate": round(p / total, 3) if total else None,
         "per_scenario": [
             {"id": g["eval_id"], "pass_rate": g["summary"]["pass_rate"],
              "unknown": g["summary"]["unknown"]}
@@ -355,8 +412,8 @@ def main():
     print(f"  通过 {p} / 失败 {f} / 待人工复核 {u}")
     if summary["pass_rate"] is not None:
         rate = summary["pass_rate"]
-        mark = "✅" if rate >= 0.8 else "❌"
-        print(f"  {mark} 通过率 {rate:.1%}（判据 ≥ 80%）")
+        mark = "✅" if rate >= args.threshold else "❌"
+        print(f"  {mark} 通过率 {rate:.1%}（判据 ≥ {args.threshold:.0%}）")
     print()
     for g in outputs:
         s = g["summary"]

@@ -70,15 +70,23 @@ EXTRA_PAIRS=()
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --prefix) prefix="${2:-}"; shift 2 ;;
+        --prefix) prefix="${2:-}"; shift 2 2>/dev/null || shift ;;
         --apply)  apply=1; shift ;;
         --extra)
             if [ -z "${2:-}" ]; then
                 echo "❌ --extra 需要参数, 格式 小写:大写" >&2
                 exit 2
             fi
+            # ★ 只接受纯文件名，拒绝 / 与 .. 防止在 prefix 外建硬链接 ★
             case "$2" in
-                *:*) EXTRA_PAIRS+=("$2") ;;
+                *:*)
+                    case "${2%%:*}${2##*:}" in
+                        */*|*..*|*' '*|'')
+                            echo "❌ --extra 只接受纯文件名（禁止 / 与 ..）: '$2'" >&2
+                            exit 2 ;;
+                    esac
+                    EXTRA_PAIRS+=("$2")
+                    ;;
                 *)   echo "❌ --extra 格式错误: '$2' (应为 小写名:大写名)" >&2; exit 2 ;;
             esac
             shift 2

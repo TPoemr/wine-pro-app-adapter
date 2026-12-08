@@ -94,7 +94,7 @@ dry=0
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --prefix)  prefix="${2:-}"; shift 2 ;;
+        --prefix)  prefix="${2:-}"; shift 2 2>/dev/null || shift ;;
         --dry-run) dry=1; shift ;;
         -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "未知参数: $1" >&2; echo "用 --help 看用法" >&2; exit 2 ;;
@@ -148,7 +148,8 @@ fetch() {
         return 0
     fi
     echo "  ↓ 下载 $(basename "$out") ..."
-    if ! curl -fsSL -o "$out" "$url"; then
+    # ★ P2 修复：无网络时不能无限挂起——连接 15s / 总时长 120s 上限 ★
+    if ! curl -fsSL --connect-timeout 15 --max-time 120 -o "$out" "$url"; then
         echo "  ❌ 下载失败: $url"
         return 1
     fi
@@ -242,6 +243,8 @@ install_dlls() {
         else
             if cp -f "$f" "$dst/$new" 2>/dev/null; then
                 n=$((n+1))
+                # 记录实际安装的文件名，供 vendor-originlab §6.3 精确回滚
+                [ -n "${MANIFEST:-}" ] && printf '%s\n' "$new" >> "$MANIFEST" 2>/dev/null || true
             else
                 echo "    ❌ 写入失败: $label/$new"
             fi
@@ -257,7 +260,9 @@ echo "=== 3. 安装 DLL ==="
 if [ $dry -eq 1 ]; then
     echo "  [dry-run] 不实际写入"
 else
-    # 备份将被覆盖的同名文件
+    # ★ 备份所有将被 cp -f 覆盖的同名 DLL（不止 api-ms-win-*）★
+    # 覆盖清单含 api-ms-win-crt/core + 7 个 VC++ DLL；只备份前者会导致
+    # msvcp140/vcruntime140 等被旧版静默降级且无法回滚。
     bak="$HOME/.local/state/wine-ucrt-fwd/backup-$(basename "$prefix")-$(date +%m%d-%H%M%S)"
     if mkdir -p "$bak" 2>/dev/null; then
         for scope in system32 syswow64; do
@@ -267,13 +272,13 @@ else
                 [ -f "$f" ] || continue
                 bn=$(basename "$f")
                 case "$bn" in
-                    api-ms-win-crt-*|api-ms-win-core-*)
-                        cp "$f" "$bak/$scope-$bn" 2>/dev/null || true
+                    api-ms-win-crt-*|api-ms-win-core-*|msvcp140*|vcruntime140*|concrt140*|vcomp140*|vcamp140*|vccorlib140*|atl140*)
+                        cp -a "$f" "$bak/$scope-$bn" 2>/dev/null || true
                         ;;
                 esac
             done
         done
-        echo "  已备份现有转发器到 $bak"
+        echo "  已备份现有 DLL（含 VC++ 运行库）到 $bak"
     else
         echo "  ⚠️  备份目录创建失败, 继续 (无备份)"
     fi
@@ -284,8 +289,19 @@ if [ $dry -eq 1 ]; then
     echo "  [dry-run] 规则: api_ms_win_crt_X_l1_1_0.dll -> api-ms-win-crt-X-l1-1-0.dll"
     echo "  [dry-run] 跳过: ucrtbase.dll / mfc140* / mfcm140*"
 else
+    # 安装清单：记录本次实际写入的文件名（去重），供回滚精确删除，不用通配符
+    MANIFEST="$HOME/.local/state/wine-ucrt-fwd/installed-api-ms-win.txt"
+    mkdir -p "$(dirname "$MANIFEST")" 2>/dev/null || true
+    : > "$MANIFEST" 2>/dev/null || MANIFEST=""
+    if [ -n "$MANIFEST" ]; then
+        echo "  安装清单: $MANIFEST"
+        echo "  回滚时按此清单逐个删，勿用通配符（会误删 Wine 自带同名 DLL）"
+    fi
     install_dlls "$cache/x64/files" "$prefix/drive_c/windows/system32" "system32(64位)"
     install_dlls "$cache/x86/files" "$prefix/drive_c/windows/syswow64" "syswow64(32位)"
+    if [ -n "$MANIFEST" ]; then
+        sort -u "$MANIFEST" -o "$MANIFEST" 2>/dev/null || true
+    fi
 fi
 echo
 
@@ -306,12 +322,18 @@ else
         exit 1
     fi
     if python3 - "$prefix/user.reg" "$OVERRIDES" <<'PYEOF'
-import re, sys
+import re, sys, os, shutil, tempfile
 p, ov = sys.argv[1], sys.argv[2]
 try:
     t = open(p, encoding='utf-8', errors='replace').read()
 except FileNotFoundError:
     print("  ❌ 找不到 %s" % p)
+    sys.exit(1)
+# ★ 先备份再改：就地 open(p,'w') 在中断/磁盘满时会截断注册表 ★
+try:
+    shutil.copy2(p, p + '.bak-ucrt-' + str(os.getpid()))
+except OSError as e:
+    print("  ❌ 备份 %s 失败，拒绝继续: %s" % (p, e))
     sys.exit(1)
 names = ov.split()
 # 删掉所有 * 前缀条目(它们匹配不到任何 DLL, 只会误导), 换成显式的
@@ -330,8 +352,21 @@ if m:
     t = t[:i] + extra + "\n" + t[i:]
 else:
     t += '\n[Software\\\\Wine\\\\DllOverrides]\n' + extra + '\n'
-open(p, 'w', encoding='utf-8', errors='replace').write(t)
-print("  ✅ 已写入 %d 条显式 override, 并把空值条目改成 native,builtin" % len(names))
+# ★ 原子写：先写同目录临时文件，fsync 后 os.replace，避免中途截断 ★
+d = os.path.dirname(p) or '.'
+fd, tmp = tempfile.mkstemp(prefix='.user.reg.ucrt-', dir=d)
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8', errors='replace') as fh:
+        fh.write(t)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, p)
+except OSError as e:
+    try: os.unlink(tmp)
+    except OSError: pass
+    print("  ❌ 原子写 %s 失败（原文件未动）: %s" % (p, e))
+    sys.exit(1)
+print("  ✅ 已写入 %d 条显式 override, 并把空值条目改成 native,builtin（已备份+原子写）" % len(names))
 PYEOF
     then
         :
@@ -358,7 +393,9 @@ if [ $dry -eq 0 ]; then
     echo
     # 确认 ucrtbase 没被换掉
     if [ -f "$s32/ucrtbase.dll" ]; then
-        ucsz=$(stat -c %s "$s32/ucrtbase.dll" 2>/dev/null || echo 0)
+        # ★ P2 修复：stat -c 是 GNU 专属，BSD/macOS 用 -f %z ★
+        ucsz=$(stat -c %s "$s32/ucrtbase.dll" 2>/dev/null \
+               || stat -f %z "$s32/ucrtbase.dll" 2>/dev/null || echo 0)
         if [ "$ucsz" -gt 500000 ]; then
             echo "  ⚠️  ucrtbase.dll 有 $ucsz 字节 (像是微软原版)。"
             echo "      Neutron 的精简版约 122 KB。若这确实是原版, Neutron 的绕路方案失效。"

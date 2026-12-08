@@ -1,0 +1,1 @@
+界面语言由 wineserver 启动时的 locale 决定。请关闭软件后重启 wineserver 才生效，检查并设置 LANG/LC_ALL 为中文。不要用 winecfg 改 Windows 版本来伪装语言，那是无效的。

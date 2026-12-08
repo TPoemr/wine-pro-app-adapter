@@ -630,36 +630,31 @@ ORIGIN_NO_MEM_LIMIT=1 origin-launch
 
 ### 5.8 诊断工具链
 
-本项目沉淀了五个脚本：
+本项目沉淀的诊断能力已抽象为 `scripts/` 下的通用脚本（早期 Origin 专属版本 `origin-*.sh` 未随 skill 分发，以下为 equivalents）：
 
-| 脚本 | 用途 |
-|---|---|
-| `origin-verify.sh` | **模块数 / `import_dll` 错误 / 内存峰值** |
-| `origin-dll-trace.sh` | `WINEDEBUG=+loaddll` **统计重复加载** |
-| `origin-diag-restore.sh` | `WINEDEBUG=+win,+user32` **抓点击事件** |
-| `origin-diag-stack.sh` | `/proc` **线程快照** |
-| `origin-lang.sh --fix` | **locale 修复**（**需在关闭 Origin 时跑**） |
+| 通用脚本 | 用途 | 对应早期脚本 |
+|---|---|---|
+| `diag-dll-load.sh` | 模块数 / `import_dll` 错误 / 重复加载 / RSS | `origin-verify.sh`、`origin-dll-trace.sh` |
+| `diag-window-click.sh` | 抓点击事件，判 f120/f012 | `origin-diag-restore.sh` |
+| `diag-thread-stack.sh` | `/proc` 线程快照 | `origin-diag-stack.sh` |
+| （无脚本，见 §10 locale） | locale 修复（需关闭 Origin 时跑） | `origin-lang.sh --fix` |
 
 #### 5.8.1 各脚本的用法
 
 ```bash
-# 1) 核心校验：三个关键指标一次看全
-./origin-verify.sh
-# 期望：模块 116 / import_dll 错误 0 / RSS 约 533 MiB
+S=$HOME/.local/share/neutron/prefixes/origin2025b   # 你的 prefix 路径
 
-# 2) 怀疑 DLL 重复加载（对应 850 MiB/秒 暴涨）
-./origin-dll-trace.sh
+# 1) 核心校验：模块数 / import_dll 错误 / RSS
+scripts/diag-dll-load.sh --prefix "$S/drive_c/Program Files/Origin Labs/Origin2025b/Origin.exe"
+# 期望：模块数 ≥ 100 / import_dll 错误 0 / RSS 平稳
 
-# 3) 按钮点不到 / 窗口异常：抓点击事件
-./origin-diag-restore.sh
-# 关注 WM_SYSCOMMAND f120 (SC_RESTORE) vs f012 (SC_MOVE+HTCAPTION)
+# 2) 按钮点不到 / 窗口异常：抓点击事件（f120=SC_RESTORE vs f012=SC_MOVE+HTCAPTION）
+scripts/diag-window-click.sh --prefix "$S" --exe "Origin.exe" --vdesk Origin,1792x1120
 
-# 4) 卡死 / 死锁：抓线程栈
-./origin-diag-stack.sh
+# 3) 卡死 / 死锁：抓线程栈
+scripts/diag-thread-stack.sh --process Origin64.exe --twice
 
-# 5) 中文乱码 / locale 问题
-./origin-lang.sh --fix
-# ⚠ 必须先关闭 Origin
+# 4) 中文乱码 / locale：见 diagnostics.md §10，关闭 Origin 后重启 wineserver
 ```
 
 #### 5.8.2 关键判定值
@@ -710,7 +705,7 @@ wine explorer /desktop=Origin,1792x1120 Origin.exe
 
 **通用规则**：虚拟桌面尺寸永远留出余量，**不要等于屏幕分辨率，也不要贴着屏幕边缘**。
 
-用 `origin-diag-restore.sh`（`WINEDEBUG=+win,+user32`）可以确认命中的到底是 `f120` 还是 `f012`。
+用 `diag-window-click.sh`（`WINEDEBUG=+win,+user32`，见 §5.8）可以确认命中的到底是 `f120` 还是 `f012`。
 
 ---
 
@@ -742,7 +737,7 @@ xdg-open "http://127.0.0.1:36677/ui/v1/lgs.html?..."
 
 ### 5.12 用 winelib 写小工具关弹窗 / 摆窗口
 
-【本项目实测】模式文件：`acad_window_fix.c`（Origin 同样适用）。
+【本项目实测】模式思路（早期实验文件名 `acad_window_fix.c`，源码未随 skill 分发，需按下述思路自行编写；Origin 同样适用）。
 
 思路：
 
@@ -865,8 +860,12 @@ WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides'
 ```bash
 # winetricks alldlls=default = 清空 HKCU\Software\Wine\DllOverrides 下全部自定义项
 WINEPREFIX="$PFX" winetricks -q alldlls=default
-# 验证已清空（应只剩 winetricks 自己留的少量项，或完全没有）
+# ★ 注意：alldlls=default 只动注册表，清不掉环境变量 WINEDLLOVERRIDES（如 mscoree=n）。
+#   若症状仍在，必须同时清理环境变量：
+unset WINEDLLOVERRIDES
+# 验证两处都已清空
 WINEPREFIX="$PFX" wine reg query 'HKCU\Software\Wine\DllOverrides'
+env | grep WINEDLLOVERRIDES || echo '环境变量已清空'
 ```
 
 ★ 方式 B 是**破坏性**的：它会连 Origin 正常运行所必需的 `mscoree=n` 之类一起清掉，之后要按 §5.2.3 重新收敛环境变量。
@@ -896,10 +895,16 @@ ls -1 "$PFX/drive_c/windows/syswow64"/api-ms-win-crt-*  2>/dev/null
 ls -1 "$PFX/drive_c/windows/syswow64"/api-ms-win-core-* 2>/dev/null
 
 # 删除（两个目录都要删，x64 与 x86 各一份）
-rm -v "$PFX/drive_c/windows/system32"/api-ms-win-crt-*.dll
-rm -v "$PFX/drive_c/windows/system32"/api-ms-win-core-*.dll
-rm -v "$PFX/drive_c/windows/syswow64"/api-ms-win-crt-*.dll
-rm -v "$PFX/drive_c/windows/syswow64"/api-ms-win-core-*.dll
+# ★ 不要用通配符直接 rm：Wine 自带的同名 api-ms-win-* 也会被匹配删除。
+#   先按 §5.2.1 安装的 47 个文件名建白名单清单，人工核对后再逐个删。
+for dir in system32 syswow64; do
+  d="$PFX/drive_c/windows/$dir"
+  # 白名单来源：§5.2.1 解出的 15 个 crt + 25 个 core + 7 个 VC++ DLL
+  for name in $(cat "$HOME/.local/state/wine-ucrt-fwd/installed-api-ms-win.txt" 2>/dev/null); do
+    [ -f "$d/$name" ] && rm -v "$d/$name"
+  done
+done
+# 若没有安装清单，退回手动：ls 出来逐个确认，绝不带通配符 rm
 
 # ★ 同时从 DllOverrides 移除对应项，否则 Wine 会去找已删除的 native DLL
 for dll in vcruntime140 msvcp140 ucrtbase mfc140u; do

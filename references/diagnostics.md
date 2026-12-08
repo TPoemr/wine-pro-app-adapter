@@ -388,7 +388,7 @@ winedbg --command "bt all" --pid <pid>
 
 # 3) 常见元凶：D-Bus 锁反转（见 §11）
 # 4) 常见元凶：显卡驱动在持锁时同步等 GPU（试着切渲染器）
-export WINE_D3D_CONFIG="renderer=opengl"   # 或 gdi
+export WINE_D3D_CONFIG="renderer=opengl"   # 或 no3d（无 gdi 档）
 # 5) 常见元凶：wine-Staging 补丁引入的 bug
 #    Wine-Staging 不是 fork，而是打在**上游 Wine 源码上的 patchset**，
 #    版本号与上游一致（如 Staging 10.x 对应上游 10.x），所以可以直接同版本对比：
@@ -702,7 +702,7 @@ WINEDEBUG="err+all,fixme+mscoree,fixme+ole,fixme+combase" wine app.exe 2>&1 | ta
 
 # 4) 如果是图形子系统反复重建设备（常见于窗口反复重建）
 WINEDEBUG="err+all,fixme+wined3d,fixme+d3d" wine app.exe 2>&1 | grep -iE 'device|reset|create' | head -30
-export WINE_D3D_CONFIG="renderer=gdi"   # 应急：切到 GDI 看是否停止暴涨
+export WINE_D3D_CONFIG="renderer=no3d"   # 应急：禁用 3D 看是否停止暴涨（gdi 不是有效 renderer）
 
 # 5) 限制内存上限，防止把整机拖死（★ 兜底，不是修复）
 #   用 systemd-run 的 MemoryMax
@@ -802,11 +802,11 @@ grep 'trace:loaddll:Loaded' all.log | grep -viE 'system32|syswow64|windows' | he
 grep -n 'import_dll\|trace:loaddll:Loaded' all.log | tail -40
 ```
 
-**A) 的成因与修法**（★ 两套 override 语法混用是最常见原因）：
+**A) 的成因与修法**（★ 同一 DLL 在两处设不同策略是最常见原因）：
 
-- **注册表**（`HKCU\Software\Wine\DllOverrides`）用**全单词**：`native,builtin` / `native` / `builtin`。
-- **环境变量**（`WINEDLLOVERRIDES`）只接受**单字符缩写**：`n` / `b` / `n,b`；多个 DLL 之间用**分号**分隔，逗号是分隔「同一 DLL 的加载顺序」的。
-- 典型写错：在环境变量里写 `native,builtin`（无效）、用逗号分隔不同 DLL（`comdlg32,shell32=n,b` 被解析成语义错乱）、shell 里分号没加引号被 bash 当命令分隔符。
+- **注册表**（`HKCU\Software\Wine\DllOverrides`）约定**全单词**：`native,builtin` / `native` / `builtin`。
+- **环境变量**（`WINEDLLOVERRIDES`）约定单字符 `n`/`b`/`n,b`（全单词亦合法，Wine 只取首字母）；不同 DLL 之间用**分号**分隔，`=` 后逗号是「同一 DLL 的加载顺序」，`=` 前逗号可并列多个 DLL。
+- 典型写错：把 `comdlg32=n,shell32=b` 当两个 DLL 写（`=` 后逗号会被当成第二加载顺序，语义错乱）、shell 里分号没加引号被 bash 当命令分隔符、同一 DLL 两处策略不一致导致注册表看似无效。
 
 ```bash
 # 修法：清掉混乱项后按注册表语法重设
@@ -1048,7 +1048,7 @@ WINEPREFIX="$HOME/wineprefixes/app" wineserver -k
 # 步骤 2：在启动器里设好 locale，然后首次启动就会用新环境拉起 wineserver
 cat > run.sh <<'EOF'
 #!/usr/bin/env bash
-set -euo pipefail
+set -uo pipefail   # 不用 set -e：pgrep 无匹配返回 1 会让脚本静默退出（见 §8）
 export WINEPREFIX="$HOME/wineprefixes/app"
 export LANG=zh_CN.UTF-8
 export LC_ALL=zh_CN.UTF-8

@@ -1,0 +1,1 @@
+用 scripts/new-app-launcher.sh --name origin --prefix ~/.wine-origin --exe 'Origin.exe' --vdesk 1792x1120 生成启动器。虚拟桌面尺寸要比屏幕小一圈、不要铺满屏幕，否则三按钮命中测试会出错。内存用 systemd-run MemoryMax 限制，D-Bus 死锁用 wine-nobus 包装。验收检查模块数、import_dll 错误数、三按钮。不要在启动器里调 wineserver -k 或 wineboot -u。

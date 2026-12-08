@@ -65,10 +65,10 @@ scripts/analyze-installer.sh --file <安装包> --out report.md
 
 2. **禁止在定制 Wine prefix 上跑 `wineboot -u`**。标准 Wine 上是常规操作，但在 Neutron 等带 patched natives 的 prefix 上会 revert 掉 `dwrite`/`dcomp`/`dxcore`，图形栈退回原状。详见 `references/vendor-originlab.md` §5.3.3 与「回滚与卸载」。
 
-3. **DLL override 两套语法不可混用**：
-   - 环境变量 `WINEDLLOVERRIDES`：单字符 `n`/`b`，逗号分隔加载顺序，分号分隔 DLL，空值禁用
-   - 注册表 `HKCU\Software\Wine\DllOverrides`（prefix 的 `user.reg`）：全单词 `"native,builtin"`
-   - 写反会导致程序更早崩溃
+3. **DLL override 两处配置别冲突**：
+   - 环境变量 `WINEDLLOVERRIDES`：约定单字符 `n`/`b`，分号分隔 DLL，空值禁用
+   - 注册表 `HKCU\Software\Wine\DllOverrides`（prefix 的 `user.reg`）：约定全单词 `"native,builtin"`
+   - Wine 官方语法是 `module[,module...]={native|builtin}[,{b|n}]` 且只首字母有效，两种写法都接受；约定不同写法只为可读性。真正的坑是同一 DLL 两处策略不一致（环境变量优先，注册表看似无效）
 
 4. **不要在启动器里调 `wineserver -k`**。它会杀掉该 prefix 下所有进程（包括刚启动的程序），并可能留下陈旧 socket 导致之后启动失败。
 
@@ -76,7 +76,7 @@ scripts/analyze-installer.sh --file <安装包> --out report.md
 
 6. **一应用一 prefix**。DLL / 注册表互相污染会让一个 prefix 坏一片。`WINEARCH` 在 prefix 创建时确定且不可改。
 
-7. **不要把 `native,builtin` 写进环境变量**，那是注册表语法。
+7. **同一 DLL 别在环境变量和注册表里设不同策略**——环境变量优先，注册表改了会像没生效。Wine 两种写法都接受（override 只首字母有效：`n`=`native`、`b`=`builtin`）；约定环境变量用 `n/b`、注册表用 `native,builtin` 只为可读性，不是语法限制。
 
 ## 脚本用法
 
@@ -108,13 +108,16 @@ scripts/new-app-launcher.sh --name app --prefix <path> --exe <path> --vdesk WxH 
 
 ## 验收标准
 
-适配完成必须通过这五项，缺一不算成功：
+适配完成必须通过以下八项（与 `SKILL.md`「阶段 5：验收」一致），缺一不算成功：
 
-1. 依赖加载正常——`diag-dll-load.sh` 的 `import_dll` 错误数为 0，模块数上百（40 左右说明卡在依赖加载）
-2. 核心功能可用——建模 / 绘图 / 拟合 / 3D 实际能操作
-3. 文件读写正常——保存、导出、重新打开
-4. 窗口行为正常——三按钮可点、还原/最大化不卡
-5. 长期稳定——休眠唤醒、多窗口、软件更新后不炸
+1. 依赖加载完整——`diag-dll-load.sh` 的 `import_dll` 错误数 = 0，模块数 ≥ 100（约 40 说明卡在依赖加载）
+2. 内存稳定——RSS 平稳，无每秒数百 MiB 线性增长
+3. 核心功能可用——建模 / 绘图 / 拟合 / 3D 实际能操作，不是只看界面出来
+4. 文件读写正常——保存 → 关闭 → 重新打开，导出目标格式成功
+5. 窗口行为正常——三按钮可点、还原 ↔ 最大化一次生效、无卡死
+6. 交互语言——界面为期望语言，中文不显示方框
+7. 任务栏——图标正确、不与其它窗口混组
+8. 长期稳定——休眠唤醒、多窗口、软件更新后不炸
 
 ## 修改本仓库时
 
@@ -122,7 +125,7 @@ scripts/new-app-launcher.sh --name app --prefix <path> --exe <path> --vdesk WxH 
 
 ```bash
 ./validate.sh          # 质量门：结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals
-./evals/run-evals.sh   # 评测集：6 个场景 + 22 条触发样本的一致性
+./evals/run-evals.sh   # 评测集：10 个场景 + 22 条触发样本的一致性
 ```
 
 `validate.sh` 检查：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`。

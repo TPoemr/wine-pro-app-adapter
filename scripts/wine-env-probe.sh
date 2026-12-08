@@ -68,10 +68,10 @@ usage() {
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --prefix)       prefix="${2:-}"; shift 2 ;;
-        --exe)          exe="${2:-}"; shift 2 ;;
-        --runtime)      runtime_ver="${2:-}"; shift 2 ;;
-        --neutron-root) neutron_root_arg="${2:-}"; shift 2 ;;
+        --prefix)       prefix="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --exe)          exe="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --runtime)      runtime_ver="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --neutron-root) neutron_root_arg="${2:-}"; shift 2 2>/dev/null || shift ;;
         --quiet)        quiet=1; shift ;;
         -h|--help)      usage; exit 0 ;;
         *) echo "未知参数: $1" >&2; echo "用 --help 看用法" >&2; exit 2 ;;
@@ -364,8 +364,12 @@ if [ -n "$ws_pids" ]; then
     kv "wineserver 进程" "$(echo "$ws_pids" | tr '\n' ' ')"
     ws_pid=$(echo "$ws_pids" | head -1)
     if [ -r "/proc/$ws_pid/environ" ]; then
-        ws_lang=$(tr '\0' '\n' < "/proc/$ws_pid/environ" 2>/dev/null \
-                  | grep -m1 -E '^(LC_ALL|LC_CTYPE|LANG)=' | cut -d= -f2- || true)
+        # ★ P2 修复：按优先级 LC_ALL > LC_CTYPE > LANG 取值 ★
+        # 原实现用 grep -m1，environ 顺序不定，可能读到 LANG=C 而忽略 LC_ALL=zh_CN
+        ws_env=$(tr '\0' '\n' < "/proc/$ws_pid/environ" 2>/dev/null || true)
+        ws_lang=$(printf '%s\n' "$ws_env" | grep -m1 '^LC_ALL=' | cut -d= -f2- || true)
+        [ -n "$ws_lang" ] || ws_lang=$(printf '%s\n' "$ws_env" | grep -m1 '^LC_CTYPE=' | cut -d= -f2- || true)
+        [ -n "$ws_lang" ] || ws_lang=$(printf '%s\n' "$ws_env" | grep -m1 '^LANG=' | cut -d= -f2- || true)
         kv "wineserver locale" "${ws_lang:-(未设置)}"
         if [ -n "$ws_lang" ] && ! echo "$ws_lang" | grep -qiE 'zh|chinese'; then
             warnings+=("wineserver 的 locale 是 '$ws_lang' (非中文) —— 应用界面会是英文。"

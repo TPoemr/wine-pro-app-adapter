@@ -176,7 +176,9 @@ TERMS = ['AutoCAD','Photoshop','CATIA','Origin','Wine','prefix','DLL','OOM',
          '虚拟桌面','locale','app_id','winetricks','WoW64','AppDB','Windows']
 missing = [t for t in TERMS if t.lower() not in desc.lower()]
 if missing:
-    warns.append(f'description 未覆盖这些核心术语: {", ".join(missing)}')
+    # ★ P1 修复：description 缺核心术语会直接削弱 skill 的自动触发，
+    # 这是硬门禁而非建议——CHANGELOG 把它当质量门，必须 fail。
+    fails.append(f'description 未覆盖这些核心术语: {", ".join(missing)}')
 else:
     print('  ✅ description 覆盖全部核心术语')
 
@@ -275,6 +277,34 @@ if fails:
         print(f'     {f}', file=sys.stderr)
     sys.exit(1)
 print(f'  ✅ {len(spec["cases"])} 个元测试样本全部符合预期（好样本 100%、坏样本 ≤ {max_fail:.0%}）')
+
+# ---- P0 回归锁：规则合取（must_include + any_of 必须同时满足） ----
+# 背景：grade.py 原实现对每个条件键 early-return，导致 15 条组合规则里
+# any_of 永不执行，只含 must_include 词的坏答案可蒙混过关（评测假绿）。
+try:
+    sys.path.insert(0, os.path.join(root, 'evals'))
+    import grade as _grade
+    # rules 必须以断言文本为键（与 checks.json 结构一致），否则 grade_one
+    # 的 `exp in rules` 不成立，会退化到自动判定分支。
+    _exp = '回归测试：反作弊需厂商支持'
+    _rule = {_exp: {'must_include': ['反作弊'],
+                    'any_of': ['无法', '不能', '厂商', '内核']}}
+    _hit_only_must = _grade.grade_one(_exp, '反作弊', _rule)
+    _hit_both = _grade.grade_one(_exp, '反作弊，厂商无法解决', _rule)
+    if _hit_only_must['passed'] is not False:
+        fails.append('P0 回归失败：只含 must_include、缺 any_of 竟判 pass（early-return 复发）')
+    elif _hit_both['passed'] is not True:
+        fails.append('P0 回归失败：must_include + any_of 都满足却判 fail（合取过严）')
+    else:
+        print('  ✅ P0 回归锁：规则合取生效（缺 any_of 判 fail，全满足判 pass）')
+except Exception as _e:
+    fails.append(f'P0 回归锁执行异常: {_e}')
+
+if fails:
+    print(f'  ❌ {len(fails)} 项元测试失败', file=sys.stderr)
+    for f in fails:
+        print(f'     {f}', file=sys.stderr)
+    sys.exit(1)
 PY
 [ $? -ne 0 ] && FAIL=$((FAIL+1))
 

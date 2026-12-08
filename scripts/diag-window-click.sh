@@ -91,12 +91,12 @@ use_nobus=1
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --prefix)   prefix="${2:-}"; shift 2 ;;
-        --exe)      exe="${2:-}"; shift 2 ;;
-        --exe-dir)  exe_dir="${2:-}"; shift 2 ;;
-        --vdesk)    vdesk="${2:-}"; shift 2 ;;
-        --timeout)  timeout="${2:-60}"; shift 2 ;;
-        --out)      out_dir="${2:-}"; shift 2 ;;
+        --prefix)   prefix="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --exe)      exe="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --exe-dir)  exe_dir="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --vdesk)    vdesk="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --timeout)  timeout="${2:-60}"; shift 2 2>/dev/null || shift ;;
+        --out)      out_dir="${2:-}"; shift 2 2>/dev/null || shift ;;
         --no-nobus) use_nobus=0; shift ;;
         -h|--help)  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "未知参数: $1" >&2; echo "用 --help 看用法" >&2; exit 2 ;;
@@ -245,11 +245,14 @@ else
 fi
 
 # 后台启动
-( "${runner[@]}" > "$trace" 2>&1 & )
+# ★ 用记录的 PID 判存活，不用 pgrep -f "$exe_name" ★
+#   后者会匹配本脚本自身命令行（含 --exe 路径），使"进程已退出"永不成立。
+"${runner[@]}" > "$trace" 2>&1 &
+app_pid=$!
 
 i=0
 while [ "$i" -lt "$timeout" ]; do
-    if ! pgrep -f "$(printf '%s' "$exe_name" | sed 's/\./\\./g')" >/dev/null 2>&1; then
+    if ! kill -0 "$app_pid" 2>/dev/null; then
         # 进程没了: 可能是被 OOM 杀 / 自己退了, 也要分析已有日志
         if [ "$i" -lt 3 ]; then break; fi
         echo "  ⚠️  程序在第 ${i} 秒就退出了 (可能崩溃/被 OOM 杀), 分析已有日志。"
@@ -258,7 +261,15 @@ while [ "$i" -lt "$timeout" ]; do
     sleep 1
     i=$((i+1))
 done
-[ "$i" -ge "$timeout" ] && echo "  ⏱  录制 ${timeout}s 完成。"
+if [ "$i" -ge "$timeout" ]; then
+    echo "  ⏱  录制 ${timeout}s 完成。"
+    # 结束后台 wine 再分析日志，避免录制期间继续写入
+    if kill -0 "$app_pid" 2>/dev/null; then
+        kill "$app_pid" 2>/dev/null || true
+        sleep 1
+        kill -9 "$app_pid" 2>/dev/null || true
+    fi
+fi
 
 sleep 1
 size=$(du -h "$trace" 2>/dev/null | cut -f1 || echo '?')

@@ -123,7 +123,8 @@ lines = len(t.splitlines())
 if lines < 500:
     oks.append(f'SKILL.md {lines} 行 (< 500)')
 else:
-    warns.append(f'SKILL.md {lines} 行，建议 < 500，把细节移入 references/')
+    # ★ P2 修复：规模是硬约束，超限应 fail 而非 warn
+    fails.append(f'SKILL.md {lines} 行 >= 500，把细节移入 references/')
 
 cjk = len(re.findall(r'[\u4e00-\u9fff]', body))
 ascii_alnum = len(re.findall(r'[a-zA-Z0-9]', body))
@@ -133,7 +134,8 @@ est = int(cjk * 1.2 + ascii_alnum * 0.28 + punct * 0.5)
 if est < 5000:
     oks.append(f'body 约 {est} tokens (< 5000)')
 else:
-    warns.append(f'body 约 {est} tokens，建议 < 5000')
+    # ★ P2 修复：token 超限是硬约束，fail 而非 warn
+    fails.append(f'body 约 {est} tokens >= 5000，把细节移入 references/')
 
 # --- 引用完整性
 refs = set(re.findall(r'`((?:references|scripts|assets)/[^`]+)`', body))
@@ -178,10 +180,14 @@ for f in "$ROOT"/scripts/*.sh "$ROOT"/*.sh "$ROOT"/evals/*.sh; do
         bad "$base 语法错误"
         bash -n "$f" 2>&1 | head -3 | sed 's/^/      /' >&2
     fi
-    [[ -x "$f" ]] || warn "$base 没有可执行位"
+    # ★ P2 修复：脚本缺可执行位会导致安装后无法直接运行，是硬约束
+    [[ -x "$f" ]] || bad "$base 没有可执行位"
     # 硬性规则：不允许 set -e（本项目踩过静默退出的坑）
-    if grep -qE '^[[:space:]]*set -[a-z]*e' "$f"; then
-        bad "$base 使用了 set -e（本项目要求 set -uo pipefail，见 SKILL.md 原则）"
+    # ★ P2 修复：同时拦截 set -o errexit / set --errexit 等等效写法 ★
+    if grep -qE '^[[:space:]]*set -[a-z]*e([[:space:]]|$)' "$f" \
+       || grep -qE '^[[:space:]]*set -o[[:space:]]+errexit' "$f" \
+       || grep -qE '^[[:space:]]*set --errexit' "$f"; then
+        bad "$base 使用了 set -e/errexit（本项目要求 set -uo pipefail，见 SKILL.md 原则）"
     fi
 done
 shopt -u nullglob
@@ -235,6 +241,40 @@ if [ -x "$ROOT/evals/run-evals.sh" ]; then
     fi
 else
     warn "未找到 evals/run-evals.sh"
+fi
+
+# ---------------------------------------------------------------- 8. 脚本安全回归
+head_ "8. 脚本安全回归（P0 命令注入）"
+LAUNCHER="$ROOT/scripts/new-app-launcher.sh"
+if [ -f "$LAUNCHER" ]; then
+    TMPD=$(mktemp -d 2>/dev/null) || TMPD=""
+    if [ -n "$TMPD" ]; then
+        # 用注入 payload 生成一个启动器，再执行其 --check 观察 payload 是否被触发
+        payload="pwned-$$"
+        marker="/tmp/wb-validate-inject-$payload"
+        rm -f "$marker" 2>/dev/null || true
+        bash "$LAUNCHER" \
+            --name validateinject \
+            --prefix "\$(touch $marker)" \
+            --exe 'app.exe' --vdesk 1792x1120 \
+            --out "$TMPD/inject-test" >/dev/null 2>&1
+        if [ -f "$TMPD/inject-test" ] && bash -n "$TMPD/inject-test" 2>/dev/null; then
+            bash "$TMPD/inject-test" --check >/dev/null 2>&1 || true
+            if [ -e "$marker" ]; then
+                bad "new-app-launcher.sh 命令注入回归：payload 被执行（%q 转义失效）"
+            else
+                ok "启动器注入防护生效（payload 未执行）"
+            fi
+        else
+            warn "注入回归无法执行（生成物缺失或语法错误），跳过"
+        fi
+        rm -f "$marker" 2>/dev/null || true
+        rm -rf "$TMPD" 2>/dev/null || true
+    else
+        warn "无法创建临时目录，跳过注入回归"
+    fi
+else
+    warn "未找到 new-app-launcher.sh，跳过注入回归"
 fi
 
 # ---------------------------------------------------------------- 汇总

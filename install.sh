@@ -119,7 +119,14 @@ install_workbuddy() {
     local dest="$HOME/.workbuddy/skills/$SKILL_NAME"
     say "→ WorkBuddy: $dest"
     if copy_skill "$dest"; then
-        inject_workbuddy_field "$dest" && ok "已注入 agent_created 字段" || warn "agent_created 未注入"
+        # ★ P2 修复：agent_created 是 WorkBuddy 管理该 skill 的必需字段，
+        # 注入失败必须整体报错退出，不能只 warn 还报"已安装"。
+        if inject_workbuddy_field "$dest"; then
+            ok "已注入 agent_created 字段"
+        else
+            err "agent_created 注入失败 —— WorkBuddy 将无法管理此 skill，安装视为失败"
+            return 1
+        fi
         ok "已安装。直接说需求即可触发，如「帮我把 XX 装到 Linux 上」"
     else
         err "安装失败"; return 1
@@ -134,12 +141,17 @@ install_agentsmd() {
     fi
     mkdir -p "$target" || return 1
     if [ -f "$target/AGENTS.md" ]; then
-        warn "$target/AGENTS.md 已存在 —— 改为追加指向说明"
-        {
-            printf '\n\n<!-- wine-pro-app-adapter -->\n'
-            cat "$SRC_DIR/AGENTS.md"
-        } >> "$target/AGENTS.md"
-        ok "已追加到现有 AGENTS.md"
+        if grep -q '<!-- wine-pro-app-adapter:start -->' "$target/AGENTS.md" 2>/dev/null; then
+            ok "$target/AGENTS.md 已有本 skill 段落（跳过，幂等）"
+        else
+            warn "$target/AGENTS.md 已存在 —— 追加带标记的段落（不覆盖原内容）"
+            {
+                printf '\n<!-- wine-pro-app-adapter:start -->\n'
+                cat "$SRC_DIR/AGENTS.md"
+                printf '\n<!-- wine-pro-app-adapter:end -->\n'
+            } >> "$target/AGENTS.md"
+            ok "已追加到现有 AGENTS.md"
+        fi
     else
         cp "$SRC_DIR/AGENTS.md" "$target/AGENTS.md" && ok "已写入 $target/AGENTS.md"
     fi
@@ -194,13 +206,26 @@ EOF
     fi
 
     # Gemini CLI / Windsurf / Cline / Aider 的薄适配层
-    cat > "$PWD/GEMINI.md" 2>/dev/null <<EOF && ok "Gemini CLI: GEMINI.md（redirect）" || warn "GEMINI.md 写入失败"
-# Gemini CLI context
-
+    # ★ 不覆盖用户已有的 GEMINI.md：有则追加带标记段落（幂等），无则新建。
+    gemini_block="<!-- wine-pro-app-adapter:start -->
+## Wine 专业软件适配（wine-pro-app-adapter）
 本项目的 Windows 专业软件 Linux 适配知识在 \`.agents/skills/$SKILL_NAME/\`。
 任务匹配时读 \`.agents/skills/$SKILL_NAME/SKILL.md\`。
-或把 settings.json 的 context.fileName 设为 ["AGENTS.md","GEMINI.md"] 直接读取 AGENTS.md。
-EOF
+或把 settings.json 的 context.fileName 设为 [\"AGENTS.md\",\"GEMINI.md\"] 直接读取 AGENTS.md。
+<!-- wine-pro-app-adapter:end -->"
+    if [ -f "$PWD/GEMINI.md" ]; then
+        if grep -q 'wine-pro-app-adapter:start' "$PWD/GEMINI.md" 2>/dev/null; then
+            ok "Gemini CLI: GEMINI.md 已有指向段落（跳过，幂等）"
+        elif printf '\n\n%s\n' "$gemini_block" >> "$PWD/GEMINI.md" 2>/dev/null; then
+            ok "Gemini CLI: 已追加指向段落到现有 GEMINI.md（未覆盖原内容）"
+        else
+            warn "GEMINI.md 追加失败"
+        fi
+    elif printf '%s\n' "$gemini_block" > "$PWD/GEMINI.md" 2>/dev/null; then
+        ok "Gemini CLI: GEMINI.md（redirect）"
+    else
+        warn "GEMINI.md 写入失败"
+    fi
 
     mkdir -p "$PWD/.clinerules" 2>/dev/null
     printf '处理 Wine / Windows 专业软件 Linux 适配任务时，读 `.agents/skills/%s/SKILL.md`。\n' "$SKILL_NAME" \
@@ -250,17 +275,44 @@ list_targets() {
 uninstall() {
     say "卸载 $SKILL_NAME："
     local removed=0
+    # 目录副本：个人级两处 + 项目级核心副本与 symlink
     for d in "$HOME/.claude/skills/$SKILL_NAME" "$HOME/.workbuddy/skills/$SKILL_NAME" \
-             "$PWD/.claude/skills/$SKILL_NAME"; do
-        if [ -d "$d" ]; then
+             "$PWD/.agents/skills/$SKILL_NAME" "$PWD/.claude/skills/$SKILL_NAME"; do
+        if [ -L "$d" ]; then
+            rm -f "$d" && ok "已移除 symlink $d" && removed=$((removed+1))
+        elif [ -d "$d" ]; then
             rm -rf "$d" && ok "已移除 $d" && removed=$((removed+1))
         fi
     done
-    for f in "$PWD/.cursor/rules/$SKILL_NAME.mdc"; do
+    # 薄适配层文件
+    for f in "$PWD/.cursor/rules/$SKILL_NAME.mdc" "$PWD/.clinerules/$SKILL_NAME.md"; do
         [ -f "$f" ] && rm -f "$f" && ok "已移除 $f" && removed=$((removed+1))
     done
+    # 从 GEMINI.md / AGENTS.md 移除带标记的本 skill 段落（若存在），不动其它内容
+    local f
+    for f in "$PWD/GEMINI.md" "$PWD/AGENTS.md"; do
+        if [ -f "$f" ] && grep -q 'wine-pro-app-adapter:start' "$f" 2>/dev/null; then
+            if python3 - "$f" <<'PY'
+import sys, re
+p = sys.argv[1]
+t = open(p, encoding='utf-8').read()
+t2 = re.sub(r'\n*<!-- wine-pro-app-adapter:start -->.*?<!-- wine-pro-app-adapter:end -->\n*',
+            '\n', t, flags=re.S)
+open(p, 'w', encoding='utf-8').write(t2)
+PY
+            then ok "已从 $f 移除本 skill 段落"; removed=$((removed+1))
+            else warn "无法清理 $f 中的段落，请手动删除标记之间内容"
+            fi
+        fi
+    done
+    # copilot-instructions.md 是整份 AGENTS.md 的复制，仅在确认含本 skill 标记时删
+    if [ -f "$PWD/.github/copilot-instructions.md" ] \
+       && grep -q 'wine-pro-app-adapter' "$PWD/.github/copilot-instructions.md" 2>/dev/null; then
+        rm -f "$PWD/.github/copilot-instructions.md" \
+            && ok "已移除 .github/copilot-instructions.md" && removed=$((removed+1))
+    fi
     [ "$removed" -eq 0 ] && say "  （没有找到已安装的副本）"
-    warn "AGENTS.md / copilot-instructions.md 未自动删除 —— 若其中只有本 skill 内容可手动删"
+    warn ".aider.conf.yml 的 read: [AGENTS.md] 未自动移除（可能与其它 skill 共用），如需请手动删"
 }
 
 # ---------------------------------------------------------------- 主流程

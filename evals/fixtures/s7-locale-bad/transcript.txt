@@ -1,0 +1,1 @@
+这是 Wine 版本问题，建议用 winecfg 把 Windows 版本改成 Windows 10，或者重装软件。

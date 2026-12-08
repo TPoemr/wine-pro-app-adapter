@@ -149,9 +149,12 @@ wineboot -i
 winetricks -q dotnet48 vcrun2019 dxvk
 ```
 
-关闭硬件加速以缓解启动崩溃（注册表键对应 AutoCAD 2024/2025 的 R23.1 分支）：
+关闭硬件加速以缓解启动崩溃。**注册表分支名随版本变化，先用 `wine reg query 'HKCU\Software\Autodesk\AutoCAD'` 列出实际分支再替换下面的占位值**——常见对应关系：R23.1 = AutoCAD 2020/2021，R24.x = 2022/2023/2024，R25.0 = 2025。不要照抄示例键名。
 
 ```bash
+# 先查实际分支
+wine reg query 'HKCU\Software\Autodesk\AutoCAD'
+# 再用查到的分支名替换 R23.1（示例为 AutoCAD 2020 的键）
 wine reg add 'HKCU\Software\Autodesk\AutoCAD\R23.1\ACAD-5001:409' \
   /v UseHardwareAcceleration /t REG_DWORD /d 0 /f
 ```
@@ -295,7 +298,7 @@ http://127.0.0.1:36677/ui/v1/lgs.html?...
 
 ### 5.4 用 winelib 写小工具关弹窗 / 摆窗口
 
-模式文件：`acad_window_fix.c`。
+模式思路（早期实验文件名 `acad_window_fix.c`，源码未随 skill 分发，需按下述思路自行编写）。
 
 思路：
 

@@ -1,0 +1,1 @@
+任务栏图标分裂的根因是 Wayland app_id 与 .desktop 不一致。必须让 NEUTRON_WAYLAND_APP_ID、Icon、StartupWMClass 三处统一为同一值，然后运行 gtk-update-icon-cache 和 update-desktop-database 重建缓存。不是 Wine 版本过旧的问题，不要重装。

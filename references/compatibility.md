@@ -52,7 +52,7 @@
 | 2015 | Garbage | 11.0-staging | | 2026-12 |
 | 2018–2022 | **Garbage** | 6.13–10.16 | 安装器即失败 | 2026-12 |
 | 2024 | Garbage | 11.0-staging | | 2026-12 |
-| **2025** | **无评级** | Wine 10.0–10.12 均失败 | Bug 57745（ODIS 安装器 7z 失败、MSIX 错误）、Bug 58554（RpcSs 失败） | 2026-12 |
+| **2025** | **无评级** | Wine 10.0–10.12 均失败 | Bug 57745（ODIS 安装器 7z 失败、MSIX 错误）；Bug 58554 曾被引用，但**已按配置问题关闭（INVALID）**，不能作为 2025 不可用的证据 | 2026-12 |
 | LT 2020 | Garbage | 4.0.3 | | 2026-12 |
 | **2026** | **Bronze** | **11.17** | 「费很大功夫才跑起来，仍在稳定化」——**目前最新可用的版本** | 2026-12 |
 
@@ -102,7 +102,7 @@
 | **1.1.19 – 1.1.23** | 回归导致 CATIA V5 无法安装 | CATIA | 完全避开这段版本 |
 | **1.1.34+** | CATIA V5R19 启动挂起 | CATIA | `ulimit -n 16384` 或改 `/etc/security/limits.conf`（Bug 22230） |
 | **10.0** | AutoCAD 2025 ODIS 安装器 7z 自解压失败 | AutoCAD 2025 | Bug 57745，绕过后卡在 3% |
-| **10.11 / 10.12** | AutoCAD 2025 `RpcSs` 服务启动失败 | AutoCAD 2025 | Bug 58554 |
+| **10.11 / 10.12** | AutoCAD 2025 `RpcSs` 服务启动失败 | AutoCAD 2025 | 早期归因于 Bug 58554，但该 bug **已按配置问题关闭（INVALID）**；实际更可能是缺失系统组件，回 AppDB 现查 |
 | **10.16** | AutoCAD 2018 不可安装 | AutoCAD 2018 | AppDB Garbage |
 | **3.0** | Photoshop 3.0 Garbage | Photoshop | — |
 

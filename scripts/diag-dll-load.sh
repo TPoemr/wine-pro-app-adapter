@@ -74,12 +74,12 @@ use_nobus=1
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --prefix)   prefix="${2:-}"; shift 2 ;;
-        --exe)      exe="${2:-}"; shift 2 ;;
-        --exe-dir)  exe_dir="${2:-}"; shift 2 ;;
-        --timeout)  timeout="${2:-40}"; shift 2 ;;
-        --winedebug) winedebug="${2:-+loaddll}"; shift 2 ;;
-        --out)      out_dir="${2:-}"; shift 2 ;;
+        --prefix)   prefix="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --exe)      exe="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --exe-dir)  exe_dir="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --timeout)  timeout="${2:-40}"; shift 2 2>/dev/null || shift ;;
+        --winedebug) winedebug="${2:-+loaddll}"; shift 2 2>/dev/null || shift ;;
+        --out)      out_dir="${2:-}"; shift 2 2>/dev/null || shift ;;
         --no-nobus) use_nobus=0; shift ;;
         -h|--help)  sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "未知参数: $1" >&2; echo "用 --help 看用法" >&2; exit 2 ;;
@@ -215,13 +215,16 @@ else
 fi
 
 # 后台跑, 让它自己撞上内存上限 / 自然退出
-( "${runner[@]}" "$exe_name" > "$trace" 2>&1 & )
+# ★ 用记录的 PID 判存活，不用 pgrep -f "$exe_name" ★
+#   后者会匹配到本脚本自身的命令行（含 --exe 路径），导致"进程已退出"永不成立、
+#   必然空等满 timeout；且正则元字符未转义还会误匹配其它进程。
+"${runner[@]}" "$exe_name" > "$trace" 2>&1 &
+app_pid=$!
 
 # 等它被杀掉或超时
-# ★ 注意 || true: pgrep 无匹配返回 1, 这是**正常**的结束条件 ★
 i=0
 while [ "$i" -lt "$timeout" ]; do
-    if ! pgrep -f "$(printf '%s' "$exe_name" | sed 's/\./\\./g')" >/dev/null 2>&1; then
+    if ! kill -0 "$app_pid" 2>/dev/null; then
         break
     fi
     sleep 1
@@ -230,6 +233,12 @@ done
 if [ "$i" -ge "$timeout" ]; then
     echo "  ⏱  达到 ${timeout}s 超时 (程序仍在运行, 直接分析已有日志)"
     echo "  (提示: 卡死状态下可另外跑 diag-thread-stack.sh 抓线程等待点)"
+    # 结束后台 wine，避免它继续写日志污染分析、也避免遗留进程
+    if kill -0 "$app_pid" 2>/dev/null; then
+        kill "$app_pid" 2>/dev/null || true
+        sleep 1
+        kill -9 "$app_pid" 2>/dev/null || true
+    fi
 fi
 sleep 2
 
@@ -248,6 +257,13 @@ fi
 # ------------------------------------------------------------------
 # wine 的 loaddll 输出格式: 'Loaded L"<路径>" at <地址>: builtin'
 RE='Loaded L"[^"]+\.dll" at [0-9a-f]+'
+
+# ★ P2 修复：SKILL.md 阶段 5 验收第 1 项要求"模块数 ≥ 100"，这里给出量化判据 ★
+mod_count=$(grep -a -o -E "$RE" "$trace" 2>/dev/null \
+    | awk '{print $2}' | sort -u | grep -c . || true)
+echo "=== 0. 模块数（去重 DLL 数，验收第 1 项）==="
+echo "  模块数: ${mod_count:-0}  (判据 ≥ 100；约 40 说明卡在依赖加载)"
+echo
 
 echo "=== 1. 每个 DLL 被加载的次数 (前 30) ==="
 grep -a -o -E "$RE" "$trace" 2>/dev/null \

@@ -81,10 +81,10 @@ interval=5
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --process)  proc_name="${2:-}"; shift 2 ;;
-        --out)      out_dir="${2:-}"; shift 2 ;;
+        --process)  proc_name="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --out)      out_dir="${2:-}"; shift 2 2>/dev/null || shift ;;
         --twice)    twice=1; shift ;;
-        --interval) interval="${2:-5}"; shift 2 ;;
+        --interval) interval="${2:-5}"; shift 2 2>/dev/null || shift ;;
         -h|--help)  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "未知参数: $1" >&2; echo "用 --help 看用法" >&2; exit 2 ;;
     esac
@@ -106,7 +106,14 @@ echo "输出: $out"
 echo
 
 # pgrep 无匹配返回 1, 必须 || true
+# ★ P2 修复：文档承诺接受不带 .exe 的进程名，这里补上 .exe 再试一次 ★
 pids=$(pgrep -x "$proc_name" 2>/dev/null || true)
+if [ -z "$pids" ]; then
+    case "$proc_name" in
+        *.[Ee][Xx][Ee]) : ;;
+        *) pids=$(pgrep -x "$proc_name.exe" 2>/dev/null || true) ;;
+    esac
+fi
 if [ -z "$pids" ]; then
     echo "❌ 没有找到 $proc_name 进程。"
     echo "   请在程序 **卡死状态下** 运行本脚本 (不要先 pkill!)。"

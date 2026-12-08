@@ -122,7 +122,7 @@ AGENTS.md                              # Codex/Windsurf/Zed/Amp/Cline 等 20+ ag
 
 Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
 
-1. **SKILL.md**（~237 行）——五层关卡、症状速查表、备份回滚、前置检查、可执行验收清单、脚本清单。排查问题从这里开始。
+1. **SKILL.md**（~249 行）——五层关卡、症状速查表、备份回滚、前置检查、可执行验收清单、脚本清单。排查问题从这里开始。
 2. **references/**——按需深入：
    - `methodology.md`：Wine 通用方法论（构建选择、prefix、winetricks、override 语法、图形栈、安全边界）
    - `diagnostics.md`：症状 → 根因 → 处置诊断手册（13 类故障）
@@ -139,7 +139,7 @@ Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
 
 ```
 wine-pro-app-adapter/
-├── SKILL.md                        # Skill 入口（Agent Skills 标准，237 行）
+├── SKILL.md                        # Skill 入口（Agent Skills 标准，249 行）
 ├── AGENTS.md                       # 跨 agent 入口（Codex/Cursor/Gemini/Copilot/Aider/Zed…）
 ├── README.md                       # 给人看的说明
 ├── CHANGELOG.md                    # 版本变更记录
@@ -148,7 +148,7 @@ wine-pro-app-adapter/
 ├── dev-sync.sh                     # 开发后一键：质量门 + 同步到 WorkBuddy
 ├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验/evals
 ├── evals/
-│   ├── evals.json                  # 6 个场景评测（官方 schema）
+│   ├── evals.json                  # 10 个场景评测（官方 schema）
 │   ├── trigger-queries.json        # 22 条触发测试（12 应触发 / 10 不应触发）
 │   ├── run-evals.sh                # 两层评测运行器（静态校验 + 可选真实触发）
 │   └── README.md                   # 评测说明、判据、如何扩展
@@ -257,7 +257,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 <details>
 <summary><b>启动脚本静默退出 → set -e 陷阱</b></summary>
 
-`set -euo pipefail` 下 `pgrep` 无匹配返回 1 会让整个脚本静默退出，表现为"应用打不开且没有任何日志"。定位方法：`bash -x script.sh 2>&1 | tail -30`，追踪会戛然而止，最后一行就是凶手。
+`set -e` 下 `pgrep` 无匹配返回 1 会让整个脚本静默退出（本项目脚本统一用 `set -uo pipefail` 规避），表现为"应用打不开且没有任何日志"。定位方法：`bash -x script.sh 2>&1 | tail -30`，追踪会戛然而止，最后一行就是凶手。
 </details>
 
 ---
@@ -313,7 +313,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 ```bash
 ./evals/run-evals.sh            # 结构校验 + 评分器元测试（任何环境可跑，< 1 秒）
-./evals/run-evals.sh --list     # 列出 6 个场景 + 22 条触发样本
+./evals/run-evals.sh --list     # 列出 10 个场景 + 22 条触发样本
 ./evals/run-scenarios.sh        # 真实运行 + 打分（自动探测 agent CLI）
 ./evals/run-scenarios.sh --transcripts <dir>   # 只给已有回答打分
 ```
@@ -322,7 +322,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 评分器 `grade.py` 输出官方 `grading.json` 格式，采用三档判定：**显式规则**（`checks.json`，20 条）→ **自动提取**（技术标识符 + 中文锚点）→ **无法判定**（标 `null`，不计入通过率，待人工复核）。判不了就诚实标 null，不做假绿灯。
 
-6 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、以及 **Steam 游戏这个负向场景**（应被引导到 Proton，而不是硬套专业软件流程）。
+10 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、**Steam 游戏负向场景**（引导到 Proton），以及 locale / app_id / 黑屏 / 启动器生成四个高频故障。
 
 **元测试已经抓出两个真 bug**：`checks.json` 键与断言文本不一致导致规则静默失效、`winecfg` 因纯小写未被提取导致负向断言失效。详见 [`evals/README.md`](evals/README.md)。
 

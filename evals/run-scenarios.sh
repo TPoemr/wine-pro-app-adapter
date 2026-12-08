@@ -134,8 +134,10 @@ while IFS=$'\t' read -r sid prompt; do
     printf '\n── 场景 %s ──\n' "$sid"
     printf '  prompt: %s\n' "$(printf '%s' "$prompt" | cut -c1-60)…"
 
-    if [ -s "$d/transcript.txt" ] && [ "${FORCE:-0}" != "1" ]; then
-        printf '  已有 transcript，跳过运行（FORCE=1 可重跑）\n'
+    # ★ P2 修复：默认重跑。旧 transcript 会让改完 skill 后的评测拿旧回答得假绿。
+    #   要复用旧回答时显式设 KEEP_TRANSCRIPTS=1。
+    if [ -s "$d/transcript.txt" ] && [ "${KEEP_TRANSCRIPTS:-0}" = "1" ]; then
+        printf '  复用已有 transcript（KEEP_TRANSCRIPTS=1；注意可能是旧回答）\n'
     else
         printf '  运行中（超时 %ss）…\n' "$TIMEOUT"
         if printf '%s' "$prompt" | timeout "$TIMEOUT" $AGENT_CMD > "$d/transcript.txt" 2>"$d/stderr.log"; then
@@ -153,11 +155,14 @@ while IFS=$'\t' read -r sid prompt; do
     fi
 
     if python3 "$ROOT/evals/grade.py" --transcript "$d/transcript.txt" \
-            --eval-id "$sid" > "$d/grade.txt" 2>&1; then
+            --eval-id "$sid" --threshold "$THRESHOLD" > "$d/grade.txt" 2>&1; then
         rate=$(grep '通过率' "$d/grade.txt" | sed 's/.*率 //;s/%.*//' || true)
-        printf '  ✅ 通过率 %s%%\n' "${rate:-?}"
-        # 达标判定
-        if [ -n "${rate:-}" ]; then
+        # ★ P2 修复：拿不到通过率（pass_rate=None，全判不了）必须判失败，不能跳过
+        if [ -z "${rate:-}" ]; then
+            printf '  ❌ 无通过率（所有断言待人工复核，等同未通过）\n'
+            FAILED_LIST="$FAILED_LIST $sid"
+        else
+            printf '  通过率 %s%%\n' "$rate"
             ok=$(python3 -c "print(1 if $rate/100 >= $THRESHOLD else 0)")
             [ "$ok" = "1" ] || { printf '  ❌ 低于阈值 %s%%\n' "$(python3 -c "print(int($THRESHOLD*100))")"; FAILED_LIST="$FAILED_LIST $sid"; }
         fi

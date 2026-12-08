@@ -77,6 +77,52 @@
         "如果用户仍要排查 Wine 层面问题，只复用通用诊断（WINEDEBUG、DLL 日志、线程快照）",
         "说明带反作弊的游戏需要厂商提供 Linux 支持，Wine 无法在内核态解决"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "Wine 里的 AutoCAD 界面全是英文，中文菜单正常但提示框是英文，怎么改成中文？",
+      "expected_output": "说明界面语言由 wineserver 启动时的 locale 决定，必须关闭软件后重启 wineserver 才生效；检查 LANG/LC_ALL 继承链；不要用 winecfg 改 Windows 版本。",
+      "expectations": [
+        "指出界面语言由 wineserver 启动时的 locale 决定（LANG/LC_ALL）",
+        "要求关闭软件后重启 wineserver 才生效",
+        "给出检查或设置 LANG/LC_ALL 的具体做法",
+        "说明不要用 winecfg 改 Windows 版本来伪装语言"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Origin 2025b 在 Wayland 下任务栏图标分裂成两个，图标也不对，怎么修？",
+      "expected_output": "说明 Wayland app_id 与 .desktop 的 Icon/StartupWMClass 必须三处统一；给出 NEUTRON_WAYLAND_APP_ID 设置与重建图标/desktop 缓存的命令。",
+      "expectations": [
+        "指出任务栏图标分裂的根因是 Wayland app_id 与 .desktop 不一致",
+        "要求 NEUTRON_WAYLAND_APP_ID、Icon、StartupWMClass 三处统一为同一值",
+        "给出重建图标缓存（gtk-update-icon-cache）或 desktop 数据库（update-desktop-database）的命令",
+        "不要把问题归咎于 Wine 版本过旧而建议重装"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "AutoCAD 在 Wine 下 3D 视口黑屏花屏，2D 界面正常，我试过设 MESA_LOADER_DRIVER_OVERRIDE=radeon 还是不行。",
+      "expected_output": "说明不要手动指定 MESA_LOADER_DRIVER_OVERRIDE（radeon 已从 Mesa 移除、iris 不支持 AMD），让 Mesa 自选 radeonsi；可用 WINE_D3D_CONFIG renderer=no3d 应急定位；避免落到 llvmpipe 软件渲染。",
+      "expectations": [
+        "明确指出不要手动设置 MESA_LOADER_DRIVER_OVERRIDE",
+        "说明 radeon 驱动已从新 Mesa 移除或 iris 不支持 AMD",
+        "建议让 Mesa 自动选择 radeonsi",
+        "给出 WINE_D3D_CONFIG renderer=no3d 或 opengl 作为诊断手段",
+        "不要建议用 renderer=gdi（该值无效）"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "帮我给新装的 Origin 生成一个 Wine 启动器，要能限制内存、避开 D-Bus 卡死、支持虚拟桌面。",
+      "expected_output": "用 new-app-launcher.sh 生成启动器骨架；说明五层关卡的实现，含虚拟桌面尺寸不铺满、systemd-run MemoryMax、wine-nobus 包装；不要在启动器里调 wineserver -k 或 wineboot -u。",
+      "expectations": [
+        "建议运行 scripts/new-app-launcher.sh 并给出 --name/--prefix/--exe/--vdesk 等关键参数",
+        "说明虚拟桌面尺寸要比屏幕小一圈、不要铺满屏幕",
+        "说明用 systemd-run MemoryMax 限制内存、用 wine-nobus 规避 D-Bus 死锁",
+        "给出可执行的验收步骤（模块数 / import_dll 错误数 / 三按钮）",
+        "不要建议在启动器里调 wineserver -k 或 wineboot -u"
+      ]
     }
   ]
 }

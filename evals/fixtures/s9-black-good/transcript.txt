@@ -1,0 +1,1 @@
+不要手动设置 MESA_LOADER_DRIVER_OVERRIDE。radeon 驱动已从新 Mesa 移除、iris 不支持 AMD，让 Mesa 自动选择 radeonsi 即可。诊断时可用 WINE_D3D_CONFIG=renderer=no3d 或 opengl 定位，不要落到 llvmpipe 软件渲染。renderer=gdi 是无效值，别用。

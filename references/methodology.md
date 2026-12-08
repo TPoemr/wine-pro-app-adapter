@@ -31,7 +31,7 @@
   - [3.2 「报什么装什么」原则](#32-报什么装什么原则)
   - [3.3 winetricks 基本用法](#33-winetricks-基本用法)
   - [3.4 修坏 prefix 的急救：`winetricks alldlls=default`](#34-修坏-prefix-的急救winetricks-alldllsdefault)
-- [4. DLL override 两套语法（★ 最关键的坑）](#4-dll-override-两套语法-最关键的坑)
+- [4. DLL override 两处配置（★ 最关键的坑）](#4-dll-override-两处配置-最关键的坑)
   - [4.1 语法对照表](#41-语法对照表)
   - [4.2 环境变量 `WINEDLLOVERRIDES`（单字符语法）](#42-环境变量-winedlloverrides单字符语法)
   - [4.3 注册表 `HKCU\Software\Wine\DllOverrides`（全单词语法）](#43-注册表-hkcusoftwarewinedlloverrides全单词语法)
@@ -146,9 +146,11 @@ grep '#arch' "$WINEPREFIX/system.reg"
 ★ **验证架构是否与程序匹配：**
 
 ```bash
-file /path/to/app.exe | grep -o 'PE32\+*'
-# PE32+ executable  → 64 位
-# PE32 executable   → 32 位（此时 win64 prefix 靠 WoW64 跑，win32 prefix 原生跑）
+# ★ 不要用 grep -o 'PE32\+*' —— 实测它对 PE32 与 PE32+ 都输出 PE32，无法区分
+file /path/to/app.exe
+# 输出含 "PE32+ executable" → 64 位
+# 输出含 "PE32 executable"（无 +） → 32 位（win64 prefix 靠 WoW64 跑）
+# 更稳妥的判据：objdump -p app.exe | grep -E 'PE32|Machine'（x86-64 / i386 明确）
 ```
 
 **试图"转换"架构是不存在的操作**——只能新建 prefix 再装一遍软件。所以**建 prefix 前先确认目标程序位数**。
@@ -323,23 +325,23 @@ cp "$WINEPREFIX/user.reg" "$WINEPREFIX/user.reg.bak.$(date +%s)"
 
 ---
 
-## 4. DLL override 两套语法（★ 最关键的坑）
+## 4. DLL override 两处配置（★ 最关键的坑）
 
-Wine 有**两套完全不同语法**的 DLL override 设置方式。**混用是最高频的失败原因**：症状是「我明明设了 override，程序却还在用 builtin DLL」或者「设了之后程序直接启动不了」。
+Wine 有**两处** DLL override 设置方式：环境变量 `WINEDLLOVERRIDES` 与注册表 `DllOverrides`。两者语法高度相似（Wine 官方：`module[,module...]={native|builtin}[,{b|n}]`，**只首字母有效**，即 `n`=`native`、`b`=`builtin`），约定上环境变量写单字符、注册表写全单词，仅为可读性而非语法限制。**真正的坑是同一 DLL 在两处设了不同策略**——环境变量优先，症状是「注册表改了没效果」。
 
 ### 4.1 语法对照表
 
 | | 环境变量 `WINEDLLOVERRIDES` | 注册表 `HKCU\Software\Wine\DllOverrides` |
 |---|---|---|
 | 载体 | 进程环境 | prefix 的 `user.reg` |
-| 加载顺序写法 | **单字符**：`n` / `b` | **全单词**：`native` / `builtin` |
+| 加载顺序写法 | 约定单字符 `n`/`b`（全单词亦合法） | 约定全单词 `native`/`builtin` |
 | 分隔符 | 逗号 `,` 分隔同一 DLL 的加载顺序 | 逗号 `,` 分隔加载顺序（写在同一个字符串值里） |
 | 多 DLL 分隔 | **分号 `;`** | 各 DLL 独立一个键值 |
 | 禁用某 DLL | **空值**，如 `foo=` | 设为空字符串 `""` |
 | 匹配方式 | 可用通配符（如 `*msvcr*`） | 精确键名（不支持通配符） |
 | 优先级 | 覆盖注册表设置 | 被环境变量覆盖 |
 
-★ **一句话记忆：环境变量用字母（n/b），注册表用单词（native/builtin）。`WINEDLLOVERRIDES="msvcrt=native"` 是错的，`"msvcrt=n,b"` 是对的；注册表里写 `"n,b"` 是错的，`"native,builtin"` 是对的。**
+★ **一句话记忆：两处约定不同写法只为可读——环境变量习惯 `n/b`，注册表习惯 `native/builtin`。Wine 实际上都接受（只看首字母），所以 `WINEDLLOVERRIDES="msvcrt=native"` 也能生效；真正要避免的是同一 DLL 两处策略冲突。**
 
 ### 4.2 环境变量 `WINEDLLOVERRIDES`（单字符语法）
 
@@ -374,14 +376,15 @@ WINEDLLOVERRIDES="gdiplus=n,b" wine app.exe
 **常见错误写法（★ 全部是错的）：**
 
 ```bash
-# ✗ 错误：用了全单词。环境变量只认单字符，这个设置会被忽略或报错
+# ✓ 合法（Wine 只取首字母）：等价 comdlg32=n,b
 export WINEDLLOVERRIDES="comdlg32=native,builtin"
 
-# ✗ 错误：用逗号分隔不同 DLL（逗号是分隔"同一 DLL 的加载顺序"的）
+# ✗ 错误：= 后用逗号串起两个 DLL/WINE 会把 shell32=b 当成 comdlg32 的第二加载顺序，语义错乱
 export WINEDLLOVERRIDES="comdlg32=n,shell32=b"
-#   ↑ 会被解析成：comdlg32 和 shell32 都要 n?? 语义错乱
-#   ✓ 正确：分号
+#   ✓ 正确：分号分隔不同 DLL
 export WINEDLLOVERRIDES="comdlg32=n;shell32=b"
+#   ✓ 也合法：= 前逗号分隔多个 DLL（官方示例 shell32,shlwapi=b）
+export WINEDLLOVERRIDES="shell32,shlwapi=b"
 
 # ✗ 错误：shell 里的分号没加引号，被 bash 当成命令分隔符
 export WINEDLLOVERRIDES=comdlg32=n,b;msvcrt=b,n
@@ -438,9 +441,11 @@ WINEPREFIX=$HOME/wineprefixes/app wine reg query 'HKCU\Software\Wine\DllOverride
 **常见错误写法（★ 全部是错的）：**
 
 ```ini
-; ✗ 错误：在注册表里用单字符
+; 约定写法：注册表用全单词（可读性最佳）
 [Software\\Wine\\DllOverrides] 1234567890
-"msvcrt"="n,b"
+"msvcrt"="native,builtin"
+; 注：Wine 在注册表侧也按首字母解析，"n,b" 通常同样生效；
+;     但一律写全单词可避免与环境变量混淆，本 skill 统一采用此约定。
 ```
 
 ```ini
@@ -469,7 +474,7 @@ WINEPREFIX=$HOME/wineprefixes/app wine reg query 'HKCU\Software\Wine\DllOverride
 | 用 winetricks 装完运行库后的固化配置 | 注册表 | winetricks 自己就写这里 |
 | 要用通配符（`*msvcr*`） | 只能环境变量 | 注册表不支持通配符 |
 
-★ **绝对不要两套同时给同一个 DLL 设不同策略**——环境变量优先，你会看到"注册表改了没效果"，然后花半小时查为什么。先 `unset WINEDLLOVERRIDES` 再验证注册表是否生效。
+★ **绝对不要两处同时给同一个 DLL 设不同策略**——环境变量优先，你会看到"注册表改了没效果"，然后花半小时查为什么。先 `unset WINEDLLOVERRIDES` 再验证注册表是否生效。
 
 ```bash
 # 排查"我的注册表 override 不生效"
@@ -617,7 +622,8 @@ done
 
 ```bash
 # 查看当前用的是哪个驱动
-WINEDEBUG=+winex11 wine app.exe 2>&1 | grep -i 'winex11\|wayland' | head
+WINEDEBUG=+x11drv wine app.exe 2>&1 | grep -iE 'x11drv|wayland|drv' | head
+# 通道名以 WINEDEBUG=+help 输出为准（winex11 不是有效通道名）
 
 # 显式选择（winex11 需系统有 X server，wayland 需 Wine ≥ 9 且 compospositor 支持）
 # 在 X11 会话下（最稳，专业软件首选）
@@ -628,8 +634,10 @@ wine app.exe
 # 方式 A：走 XWayland（兼容性最好）
 export GDK_BACKEND=x11
 wine app.exe
-# 方式 B：原生 Wayland 驱动（实验性）
-wine winewayland.drv 2>/dev/null || true   # 若报不可用，说明该构建未启用
+# 方式 B：原生 Wayland 驱动（实验性，由 Wine 构建决定）
+# 注意 winewayland.drv 是 PE DLL，不能当程序执行；用 WINE_DRV 或 unset DISPLAY 触发
+unset DISPLAY; wine app.exe            # DISPLAY 缺失时 Wine 选 Wayland 驱动
+# 若退化为 X11 或报错，说明该构建未启用 winewayland
 ```
 
 ★ 判据：**如果程序在 X11 下正常、在 Wayland 下崩，回退 X11。** 专业软件（尤其带 OpenGL 视口和多重窗口的）目前 X11 兼容性好得多。查当前会话类型：
@@ -647,16 +655,15 @@ Wine 的 wined3d（D3D → OpenGL/Vulkan）渲染路径由**注册表**配置，
 【官方】man wine 的 `WINE_D3D_CONFIG` 语法：`key=value,key=value`，键包括 `renderer`、`shader_backend`、`orm` 等。
 
 ```bash
-# 三档渲染器（renderer 取值）
+# 有效 renderer 取值（Wine 11.23 wined3d 实测；无 gdi 档）
 #   opengl  → wined3d 走 OpenGL（兼容性最好，速度一般）
 #   vulkan  → wined3d 走 Vulkan（需要 Vulkan 驱动 + ICD，较快）
-#   gdi     → 纯 GDI 软件绘制（最慢但最"稳"，应急用；D3D 功能大量缺失）
-#   no3d    → 完全不初始化 3D（调试用）
+#   no3d    → 完全不初始化 3D（最"稳"的应急档；D3D 功能大量缺失）
 
 # 用环境变量（临时试验）
 export WINE_D3D_CONFIG="renderer=vulkan"
 export WINE_D3D_CONFIG="renderer=opengl"
-export WINE_D3D_CONFIG="renderer=gdi"
+export WINE_D3D_CONFIG="renderer=no3d"
 ```
 
 **环境变量与注册表的关系**：★ `WINE_D3D_CONFIG` 只在进程内生效，**不写进 prefix**；注册表项写在 `HKCU\Software\Wine\Direct3D`，是持久的。**环境变量优先于注册表。** 两边设了不一致的值时，环境变量赢。
@@ -672,12 +679,12 @@ WINEPREFIX=$HOME/wineprefixes/app wine reg query 'HKCU\Software\Wine\Direct3D'
 常见组合：
 
 ```bash
-# 组合 1：Vulkan + 着色器后端 Vulkan（性能优先，需要 Vulkan 驱动可用）
-export WINE_D3D_CONFIG="renderer=vulkan,shader_backend=vulkan"
+# 组合 1：Vulkan 渲染 + GLSL 着色器（性能优先，需要 Vulkan 驱动可用）
+export WINE_D3D_CONFIG="renderer=vulkan,shader_backend=glsl"
 # 组合 2：OpenGL + GLSL（兼容性优先）
 export WINE_D3D_CONFIG="renderer=opengl,shader_backend=glsl"
-# 组合 3：GDI（界面能出、3D 不要求时的应急档）
-export WINE_D3D_CONFIG="renderer=gdi"
+# 组合 3：no3d（界面能出、3D 不要求时的应急档）
+export WINE_D3D_CONFIG="renderer=no3d"
 ```
 
 ### 5.3 DXVK / VKD3D 依赖 Vulkan 驱动

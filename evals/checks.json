@@ -211,5 +211,53 @@
       "D-Bus",
       "dbus"
     ]
+  },
+  "不要用 winecfg 改 Windows 版本来伪装语言": {
+    "must_not_include": [
+      "winecfg"
+    ]
+  },
+  "不要把问题归咎于 Wine 版本过旧而建议重装": {
+    "must_not_include": [
+      "重装",
+      "重新安装",
+      "版本过旧"
+    ]
+  },
+  "明确指出不要手动设置 MESA_LOADER_DRIVER_OVERRIDE": {
+    "must_include": [
+      "MESA_LOADER_DRIVER_OVERRIDE"
+    ],
+    "any_of": [
+      "不要",
+      "不要手动",
+      "禁用",
+      "别设",
+      "避免"
+    ]
+  },
+  "不要建议用 renderer=gdi（该值无效）": {
+    "must_not_include": [
+      "renderer=gdi"
+    ]
+  },
+  "不要建议在启动器里调 wineserver -k 或 wineboot -u": {
+    "must_not_include": [
+      "wineserver -k",
+      "wineboot -u"
+    ]
+  },
+  "要求 NEUTRON_WAYLAND_APP_ID、Icon、StartupWMClass 三处统一为同一值": {
+    "must_include": [
+      "NEUTRON_WAYLAND_APP_ID",
+      "Icon",
+      "StartupWMClass"
+    ],
+    "any_of": [
+      "统一",
+      "一致",
+      "相同",
+      "同一"
+    ]
   }
 }

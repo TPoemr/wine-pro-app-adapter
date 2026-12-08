@@ -1,0 +1,1 @@
+请设置 MESA_LOADER_DRIVER_OVERRIDE=radeon 并添加 WINE_D3D_CONFIG=renderer=gdi 来启用 GDI 渲染。

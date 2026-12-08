@@ -122,17 +122,17 @@ scripts/wine-env-probe.sh --prefix <prefix路径> --exe <exe相对路径>
 
 ### 阶段 3：修复高频问题
 
-**DLL override 两套语法不可混用**（最高频坑点）：
+**DLL override 两处配置别冲突**（最高频坑点）：
 
 ```bash
-# 环境变量：单字符 n/b，逗号分隔顺序，分号分隔 DLL，空值禁用
-export WINEDLLOVERRIDES="mscoree=n,mshtml=b"
+# 环境变量 WINEDLLOVERRIDES：推荐 n/b，分号分隔 DLL（Wine 也接受全词，首字母有效）
+export WINEDLLOVERRIDES="mscoree=n;mshtml=b"
 
-# 注册表（prefix/user.reg 的 [Software\\Wine\\DllOverrides]）：全单词
+# 注册表（prefix/user.reg 的 [Software\\Wine\\DllOverrides]）：约定全词
 "vcruntime140"="native,builtin"
 ```
 
-两套语法写反都会导致异常行为。
+同一 DLL 两处设不同策略会冲突：环境变量优先。
 
 **虚拟桌面（自绘标题栏软件的必备解法）**：
 
@@ -188,8 +188,8 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 | 3 | 核心功能 | 实际完成一次代表性操作（建模 / 绘图 / 拟合 / 3D 渲染），**不是只看界面出来** | 阶段 2（图形栈） |
 | 4 | 文件读写 | 保存 → 关闭 → 重新打开，内容完整；导出目标格式成功 | 阶段 1（运行库） |
 | 5 | 窗口行为 | 三按钮可点；最大化 ↔ 还原一次生效；无卡死 | 阶段 3（虚拟桌面） |
-| 6 | 交互语言 | 界面为期望语言；中文不显示方框 | 阶段 4（locale/字体） |
-| 7 | 任务栏 | 图标正确、不与其它窗口混组 | 阶段 4（app_id） |
+| 6 | 交互语言 | 界面为期望语言；中文不显示方框 | 阶段 3（locale） |
+| 7 | 任务栏 | 图标正确、不与其它窗口混组 | 阶段 3（app_id） |
 | 8 | 长期稳定 | 最小化再恢复、切多窗口、休眠唤醒后仍正常 | 阶段 5（兜底） |
 
 **建立基线**：首次跑通后记录一组数字（模块数 / import_dll 错误数 / RSS 峰值 / Wine 版本），写进你自己的部署笔记。以后升级 Wine 或软件版本，拿新数字和基线比，退化立刻可见。
