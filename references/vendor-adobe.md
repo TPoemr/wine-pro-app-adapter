@@ -1,6 +1,6 @@
 # 厂商专项参考：Adobe（Photoshop / Creative Cloud）
 
-> 适用范围：Photoshop 各版本（3.0 – CC 2024/2025）及 Creative Cloud 桌面端安装器。
+> 适用范围：Photoshop 各版本（3.0 – CC 2024/2025）、**Audition / Premiere 等同系产品**及 Creative Cloud 桌面端安装器。
 > 来源标记约定：【官方】厂商/权威站点；【AppDB】WineHQ AppDB 与 Bugzilla；【社区】论坛/博客/第三方媒体；【本项目实测】本项目实战经验。
 
 ---
@@ -320,7 +320,116 @@ ln msvcp140.dll    MSVCP140.dll
 
 ---
 
-## 6. 资料来源
+## 6. 同系产品（Audition / Premiere / After Effects 等）
+
+> 【本项目实测】本节来自 2026-12-08 在 Linux 上适配 **Adobe Audition 2025（v25.6, win64）** 离线包的实测。
+> 机制与 Photoshop 同源（同一套 Adobe 安装管理器 AAM），因此**通用项可直接复用**，但具体步骤以本节实测为准。
+
+### 6.1 离线包（ESD / Creative Cloud 离线介质）结构
+
+第三方分发的 CC 离线包长这样，`products/` 下每个 SAP 一个目录：
+
+```text
+Au2025v25.6(64bit)/
+├── Set-up.exe                    # Adobe 安装管理器启动器（32 位 stub）
+├── packages/
+│   ├── ApplicationInfo.xml       # CC 桌面端包清单
+│   ├── AAM/                      # Adobe 安装管理器本体
+│   ├── ACC64/ ADC64/             # 32/64 位组件
+│   └── ...
+└── products/
+    ├── AUDT/                     # Audition
+    │   ├── Application.json      # ★ 清单（注意大写 A）
+    │   └── AdobeAudition25All.zip   # 主程序 payload（约 700 MB）
+    ├── VC14win64/                # VC++ 2015-2022 x64 运行时
+    └── UNPP/                     # 未授权弹窗屏蔽工具（非官方）
+```
+
+### 6.2 ★ 大小写坑：`Application.json` 必须首字母大写
+
+【本项目实测】Linux 区分大小写，Adobe 打包工具产出的清单文件名是 **`application.json`（小写 a）**，而安装工具按 **`<SAP>/Application.json`（大写 A）** 查找。**不补这个软链，安装工具直接报"不是有效的离线包"**：
+
+```bash
+SRC="/path/to/Au2025v25.6(64bit)"
+for d in "$SRC"/products/*/; do
+  [ -f "$d/application.json" ] && [ ! -e "$d/Application.json" ] \
+    && ln -sfn application.json "$d/Application.json"
+done
+```
+
+### 6.3 ★ 32 位安装器 vs 宿主 Wine 的 32 位能力（本次最大的坑）
+
+【本项目实测】`Set-up.exe` 是 **PE32 (i386)** —— `file Set-up.exe` 输出 `PE32 executable ... Intel i386`。CC 安装器本体同样走 32 位路径。**payload 本身是 64 位，只有引导器是 32 位**，所以"能跑 64 位"完全不代表"装得上"。
+
+★ **别再用"纯 64 位构建"这个说法下结论。** 2026-12-08 实测（同一台机）：
+
+| 构建 | `i386-unix` | `wow64.dll` | prefix 的 `syswow64` | 32 位实跑 |
+|---|---|---|---|---|
+| Neutron `wine-11.10 TkG Staging NTsync` | 有 | 有 | 951 个 | ❌ 起不来（wineserver 也挂） |
+| 发行版 `/usr/bin/wine` `wine-11.23` | **无**（纯 wow64） | 有 | 881 个 | ❌ 静默挂死（wineserver 正常） |
+
+两套都装不了，但**病因不同**（一个 A 类、一个 B 类，见 `methodology.md` §1.3.2）。所以判据只有一个：
+
+```bash
+# 装任何 CC 离线包之前，先对目标 prefix 所在的那套 Wine 做实测
+scripts/probe-32bit.sh --wine /usr/bin/wine --prefix ~/.wine
+# 0=可运行(继续)  1=明确报错(换构建)  2=挂死(换构建/换机器)  3=缺 prefix(先按 §1.4 克隆)
+```
+
+退出码非 0 时**不要在 Adobe 包上浪费时间**——症状会是 `Set-up.exe` 零日志卡住，或 `mudhut` 卡在 `prereqs: prefix init`，两者都不给任何错误信息。
+
+★ 别依赖 PATH：Neutron 这类外部盘部署的 Wine 常排在系统 Wine 前面，导致"以为在用系统 Wine，实际用的是另一套"。
+
+### 6.4 用 mudhut / neutron 装离线包（Neutron 环境）
+
+【本项目实测】Neutron 部署自带 `mudhut`（Adobe 包管理器），能直接吃 ESD 离线包，**不需要跑 Adobe 登录流程**——这是离线包相对在线安装的最大优势：
+
+```bash
+source /run/media/<设备>/winer/neutron-deploy/env.sh   # 关键：注入 LD_LIBRARY_PATH(lib32root)
+SRC="/path/to/Au2025v25.6(64bit)"
+PREFIX="$HOME/.local/share/wine/prefixes/audition2025"  # ★ 必须在家目录(ext4)
+
+# 先看包里有什么（能识别出哪些 SAP 真的带了 payload）
+mudhut apps --source "$SRC"
+
+# 安装（offline = 完全本地，不联网）
+mudhut install --method offline --source "$SRC" \
+  --prefix "$PREFIX" audition
+```
+
+★ **`--prefix` 绝对不要指向 `$NEUTRON_ROOT/prefixes/...`**：Neutron 部署常在外置盘上，而 **Wine 无法在 NTFS 挂载点初始化 prefix**（建不出 `dosdevices` 符号链接）。指过去就会卡在 `prereqs: prefix init`，且不报错。详见 §6.5。
+
+★ `env.sh` 必须 source：它设置 `LD_LIBRARY_PATH=$NEUTRON_ROOT/lib32root/usr/lib32`，这是宿主缺失的 32 位图形库副本。不 source 的话 32 位程序同样起不来。
+
+★ `mudhut doctor` 会明确报 lib32 缺哪些库（`libwayland-client` / `libX11` / `libfreetype` 等），先跑它。
+
+★ `mudhut` 卡在 `prereqs: prefix init` 时的排查顺序：① prefix 是否落在 NTFS/外部盘（最常见）；② `probe-32bit.sh` 是否非 0；③ 运行时是否带 NTsync 而宿主缺 `/dev/ntsync`。三条都不成立再怀疑包本身。
+
+### 6.5 磁盘预算与位置选择
+
+【本项目实测】Audition 25.6 全量安装的磁盘账要一起算，别只记"7 GB"：
+
+| 项 | 典型占用 | 说明 |
+|---|---|---|
+| prefix（新建 win64） | 1.3 – 1.5 GB | 含 system32 + syswow64；纯 64 位初始化约 190 MB（**不完整，装不了 32 位引导器**） |
+| 安装后的程序目录 | ≈ 7 GB | `drive_c/Program Files/Adobe/Adobe Audition 2025` |
+| 解包临时空间 | ≈ 2 GB | `AdobeAudition25All.zip` 解压后 2.09 GB |
+| 已有 prefix（若共用磁盘） | 视机器而定 | 本例 `origin2025b` 占 6.7 GB，容易把余量吃光 |
+| **合计建议预留** | **≥ 12 GB** | 再留 2–3 GB 给 wineserver 日志/临时文件 |
+
+先查：
+
+```bash
+df -h "$HOME"                       # prefix 和安装目标都要落在同一块有余量的 ext4 上
+du -sh ~/.local/share/wine/prefixes/* ~/.local/share/neutron/prefixes/* 2>/dev/null
+```
+
+★ **prefix 必须在 ext4 等本地 Linux 文件系统上**：NTFS（`ntfs3`）挂载点建不出 `dosdevices` 符号链接，`wineboot` 会失败或空转。安装介质（离线包本体）可以留在大容量 NTFS 卷上，只把 prefix 放家目录。
+
+
+---
+
+## 7. 资料来源
 
 | 类别 | 内容 | URL |
 |---|---|---|

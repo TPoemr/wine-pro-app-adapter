@@ -20,6 +20,11 @@
 - [1. 构建选择](#1-构建选择)
   - [1.1 四条线的定位差异](#11-四条线的定位差异)
   - [1.2 选型判据（按顺序判断，命中即停）](#12-选型判据按顺序判断命中即停)
+  - [1.3 ★ 同一台机器可能同时装了多套 Wine（实战高频坑）](#13-同一台机器可能同时装了多套-wine实战高频坑)
+    - [1.3.1 ★ 先纠正：32 位能力不能靠任何"静态特征"判断](#131-先纠正32-位能力不能靠任何静态特征判断)
+    - [1.3.2 ★ 零输出挂死三分类（症状相同，处置完全不同）](#132-零输出挂死三分类症状相同处置完全不同)
+    - [1.3.3 NTsync：高版本 TkG / Staging 构建的隐形变量](#133-ntsync高版本-tkg-staging-构建的隐形变量)
+  - [1.4 ★ 建不出 prefix 时的兜底：克隆基线 prefix](#14-建不出-prefix-时的兜底克隆基线-prefix)
 - [2. prefix 管理](#2-prefix-管理)
   - [2.1 WINEPREFIX](#21-wineprefix)
   - [2.2 WINEARCH=win64 | win32](#22-winearchwin64--win32)
@@ -109,6 +114,115 @@ sudo pacman -S wine-stable        # 装独立包名，避免随 wine 滚动
 echo "# tuned for: $(wine --version)" >> run.sh
 ```
 
+### 1.3 ★ 同一台机器可能同时装了多套 Wine（实战高频坑）
+
+【本项目实测】在一台既有外部盘部署（Neutron 等定制 Wine）又装了发行版 Wine（`/usr/bin/wine`）的机器上，**PATH 与自动发现规则会让"你以为在用的那套"和"实际在用的那套"不是同一个**。
+
+典型翻车现场：
+
+| 现象 | 真实原因 |
+|---|---|
+| `wine --version` 显示 A 版，但行为和文档对不上 | PATH 顺序让"发现的那套"≠"实际用的那套" |
+| `wineboot -i` / 安装器 **无任何日志直接超时** | ★ 三种不同病因，别混为一谈 —— 先做下方「三分类」 |
+| 已装好的 prefix 也突然全挂 | 复用了同一批 wineserver socket / 同一套运行时 |
+
+#### 1.3.1 ★ 先纠正：32 位能力不能靠任何"静态特征"判断
+
+【本项目实测·2026-12-08】同一台机上两套 Wine 的实测结果，把三条常见判据全部证伪：
+
+- Neutron 定制运行时（`wine-11.10 TkG Staging NTsync`）**带** `lib/wine/i386-unix`，是经典带 32 位 loader 的构建；
+- `/usr/bin/wine`（`wine-11.23`）**没有** `i386-unix`，是 wow64 构建（`WINEARCH=win32` 直接报 `not supported in wow64 mode`）；
+- 但它 `wow64.dll` / `wow64cpu.dll` 齐全、`i386-windows` 有 **1103** 个 PE、`~/.wine` 的 `syswow64` 有 **881** 个条目 —— **一个 32 位进程都起不来**（`wineserver` 正常，32 位进程静默挂死）。
+
+| 看起来像判据 | 实际 |
+|---|---|
+| `syswow64` 非空 → 有 32 位能力 | ❌ 假。881 个条目照样跑不了 |
+| `i386-windows` 有上千个 PE → 支持 32 位 | ❌ 假。只说明文件在 |
+| 是 wow64 构建 / 有 `wow64.dll` → 能跑 32 位 | ❌ 假。构建支持 ≠ 本机能跑 |
+| 定制版一定没 32 位、系统版一定有 | ❌ 反了 |
+
+**唯一可信判据：真跑一个 32 位进程。**
+
+```bash
+scripts/probe-32bit.sh --wine /usr/bin/wine --prefix ~/.wine
+# 退出码: 0=可运行  1=有明确报错  2=挂死  3=无法判定(缺 prefix)
+```
+
+#### 1.3.2 ★ 零输出挂死三分类（症状相同，处置完全不同）
+
+`probe-32bit.sh` 会同时探测 wineserver 层，正是为了分这三类。**先分类再动手，否则会把 B 类当 A 类修，白试一晚。**
+
+| 分类 | 判据 | 病因 | 处置 |
+|---|---|---|---|
+| **A · wineserver 层** | probe 输出里 `wineserver` 一行也是「挂死」；`wineserver -p` 无响应 | wineserver 起不来：NTsync 缺 `/dev/ntsync`、运行时/prefix 放在 NTFS 或外部盘、陈旧 socket | 运行时与 prefix 都放 ext4；查 `/dev/ntsync`；清陈旧 socket（见 `diagnostics` 陈旧 socket 一节） |
+| **B · 32 位 loader 层** | wineserver 正常，只有 32 位进程挂死 | 该构建的 32 位路径在本机不可用 | **换 Wine 构建或换机器**。补 `syswow64` 文件**无效** |
+| **C · prefix 创建层** | `wineboot -i` 挂死，但**已有 prefix 能跑** `wine cmd /c echo ok` | 新建 win64 prefix 要拉起 32 位组件填 `syswow64`，B 类问题在这里先炸 | 走 §1.4 克隆兜底，别等 |
+
+> 【本项目实测】C 类最容易误判成"网络卡住 / 磁盘慢"。判据很干脆：**旧 prefix 能执行命令，新 prefix 建不出来** → 就是 C 类。
+
+#### 1.3.3 NTsync：高版本 TkG / Staging 构建的隐形变量
+
+`wine --version` 里带 `NTsync` 的构建依赖内核 `/dev/ntsync`（Linux 6.14+）。宿主没有该设备时，部分构建会**整条启动路径静默挂死**（`wineboot` 连 `drive_c` 都不建、零输出）。先查：
+
+```bash
+ls -la /dev/ntsync; uname -r
+```
+
+**动手前先摸清有几套 Wine**（静态信息只用来找路径，不用来下结论）：
+
+```bash
+# 1) 有哪些 wine 可执行
+type -a wine 2>/dev/null; ls -d /usr/bin/wine /opt/wine*/bin/wine /run/media/*/winer/*/bin/wine 2>/dev/null
+# 2) 各自版本（只看版本，32 位能力交给 probe-32bit.sh）
+for w in /usr/bin/wine /run/media/*/winer/*/bin/wine; do
+  [ -x "$w" ] || continue
+  printf '%-52s %s\n' "$w" "$("$w" --version 2>/dev/null | head -1)"
+done
+# 3) 32 位能力：逐套实跑（唯一可信判据）
+#    scripts/probe-32bit.sh --wine <wine> --prefix <已初始化的 prefix>
+```
+
+★ **判据**：
+- **32 位安装器 / 32 位 helper**（Adobe CC 安装器、旧版 InstallShield、部分 ODIS 安装器）→ 用 `probe-32bit.sh` 逐套实测，**哪套退出码为 0 用哪套**；都非 0 就别硬上，先如实告知用户（见 SKILL.md 阶段 0 环境闸门）。
+- **纯 64 位程序** → 任何构建都行，定制 Wine 的 patched natives（dwrite/dcomp/dxcore）更值钱。
+- `wine-env-probe.sh` 会同时报「另一套 Wine」「32 位文件（仅供参考）」「32 位实跑（判决）」三行 —— **只看最后一行**。
+
+★ 显式指定要用哪套（不依赖 PATH 顺序）：
+
+```bash
+# 建 prefix 时就写死路径
+WINEPREFIX=$HOME/.local/share/wine/prefixes/myapp WINEARCH=win64 \
+  /usr/bin/wine wineboot -i
+# 启动器里同样写死（启动脚本顶部注释「tuned for: <版本>」）
+exec /usr/bin/wine "$WINEPREFIX/drive_c/Program Files/App/app.exe" "$@"
+```
+
+---
+
+### 1.4 ★ 建不出 prefix 时的兜底：克隆基线 prefix
+
+【本项目实测】命中 §1.3.2 的 **C 类**时（`wineboot -i` 永远卡住、旧 prefix 却正常），**不要再反复重建 prefix** —— 新建 prefix 必须拉起 32 位组件，这条路本身是坏的。可用的办法是**克隆一个已初始化的 prefix**，把它当基线镜像。
+
+```bash
+# 1) 找一个已初始化、且能执行命令的 prefix 作为基线
+BASE="$HOME/.wine"          # 或任何 `wine cmd /c echo ok` 能出结果的 prefix
+WINEPREFIX="$BASE" wine cmd /c "echo BASE_OK"     # 必须先验证这条
+
+# 2) 克隆（不要用 cp -a：某些沙箱/文件系统上保留时间戳会 EPERM，虽然不影响结果但会刷一堆报错）
+cp -r "$BASE" "$HOME/.local/share/wine/prefixes/myapp"
+
+# 3) 验证克隆体可用
+WINEPREFIX="$HOME/.local/share/wine/prefixes/myapp" wine cmd /c "echo CLONE_OK"
+```
+
+要点：
+
+- **克隆体沿用基线的 `WINEARCH` 和注册表**，所以基线必须是目标软件要用的架构（专业软件基本都是 `win64`）。
+- **不要为了"克隆后同步"去跑 `wineboot -u`** —— 在定制 Wine（Neutron 等带 patched natives）上它是破坏性的（见 §2.3、`vendor-originlab.md` §5.3.3）。
+- 克隆只解决"prefix 能建出来"；**它不会修好 32 位 loader**。若 §1.3.1 实测是 B 类，克隆出来的 prefix 里 32 位程序照样挂死 —— 克隆是让 64 位程序先能跑，不是万能药。
+- 基线 prefix 的 `dosdevices/` 里的符号链接会被一起复制（`cp -r` 保留 symlink），克隆后 `Z:` 仍指向 `/`，符合预期。
+- 用完清理：`du -sh` 看一下克隆体大小（win64 完整 prefix 约 400 MB 起），别把家目录撑爆。
+
 ---
 
 ## 2. prefix 管理
@@ -133,13 +247,15 @@ wineboot -u                 # 初始化/更新 prefix（首次会创建 C: drive
 
 `WINEARCH=win32` 创建的 prefix 里没有 64 位支持（WoW64 缺失），往里塞 64 位程序直接跑不起来；反过来，`win64` prefix 可以通过 WoW64 跑 32 位程序，但代价是 32 位 DLL 依赖的加载路径更复杂、偶发兼容问题。**老 32 位专业软件（很多测量/采集软件）用 win32 prefix 更稳。**
 
+★ 两个前提别忘：**① 这套 Wine 的 32 位路径必须实测可用**（`probe-32bit.sh` 退出码 0，见 §1.3.1）——`#arch=win64` 只说明 prefix 是 64 位，不保证 32 位能跑；**② 纯 wow64 构建拒绝 `WINEARCH=win32`**（会报 `not supported in wow64 mode`），此时只能用 win64 prefix，没有 win32 这条路。
+
 创建后就地验证：
 
 ```bash
 grep '#arch' "$WINEPREFIX/system.reg"
 ```
 
-- 看到 `#arch=win64` → 64 位 prefix（可跑 64 位 + 32 位）
+- 看到 `#arch=win64` → 64 位 prefix（理论上可跑 64 位 + 32 位，**但 32 位能不能跑要实测**，见 §1.3.1）
 - 看到 `#arch=win32` → 32 位 prefix（只能跑 32 位）
 - **没有 `#arch` 行** → 这是一个非常老的 prefix（Wine 1.x 时代），【官方】这种 prefix 与现代 Wine 不兼容，必须重建
 

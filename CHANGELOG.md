@@ -3,6 +3,39 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.4.0] - 2026-12-08
+
+**主题：把「32 位能力」从静态推断改成实跑判定。**
+起因是 Adobe Audition 2025（v25.6 win64）离线包实战：skill 判"32 位支持存在"，实际一个 32 位进程都起不来，白试两轮。
+
+### 新增
+
+- **`scripts/probe-32bit.sh`**：32 位能力实跑探针（唯一可信判据）
+  - 直接跑一个 32 位 `cmd.exe`，按 **跑通 / 有明确报错 / 挂死** 三态判决，退出码 0/1/2/3
+  - 用 `setsid` 起独立进程组，超时整组杀 —— 避免残留 wine 子进程干扰下次探测
+  - 同时探测 wineserver 层（`wineserver -p`），用于区分「wineserver 挂」与「32 位 loader 挂」
+  - 顺带报 NTsync 构建 + `/dev/ntsync` 是否存在
+- **`methodology` §1.3.1**：32 位能力的三条常见判据全部证伪（附实测数据）
+- **`methodology` §1.3.2**：★ 零输出挂死三分类（wineserver 层 / 32 位 loader 层 / prefix 创建层）
+- **`methodology` §1.3.3**：NTsync 构建缺 `/dev/ntsync` 时整条启动路径静默挂死
+- **`methodology` §1.4**：建不出 prefix 时的兜底 —— 克隆基线 prefix（附验证步骤与三条边界）
+- **`diagnostics` §0.1**：`pgrep -f` 会匹配到自己的外层 shell，导致"进程还在"的误判
+
+### 修复
+
+- **`wine-env-probe.sh` 的假绿灯**：原来 `i386 PE 存在` 就报「32 位支持 = ...」，实测该判断会给出**完全相反**的结论。现改为「静态清单（仅供参考）+ 实跑判决」两行，判决交给 `probe-32bit.sh`。
+- **`methodology` §1.3 事实错误**：原文称「Neutron 无 32 位 loader；系统 Wine 支持 WoW64，装不了就换系统 Wine」——**完全反了**。实测 Neutron 运行时带 `lib/wine/i386-unix`，而 `/usr/bin/wine` 11.23 是 wow64 构建（`WINEARCH=win32` 报 `not supported in wow64 mode`），且两套都跑不了 32 位。
+- **`methodology` §1.3 判据错误**：原文「新建 prefix 的 `syswow64` 为空 ⇒ 纯 64 位构建」不成立 —— 实测 `syswow64` 有 881 个条目照样起不来。
+- **`vendor-adobe` §6.3 重写**：删除"纯 64 位构建"这一伪结论，改为两套 Wine 的实测对照表 + 判据只剩 `probe-32bit.sh`。
+- **`vendor-adobe` §6.4 自相矛盾**：原示例把 `--prefix` 指到 `$NEUTRON_ROOT/prefixes/...`（本机在 NTFS 上），而 §6.5 又写"Wine 无法在 NTFS 初始化 prefix"——上次 `mudhut` 卡在 `prereqs: prefix init` 正是踩这条。现改为家目录路径并补排查顺序。
+- **`vendor-adobe` §6.5 磁盘预算**：从"约 7 GB"改为分项表（prefix 1.3–1.5 G + 程序 7 G + 解包临时 2 G + 已有 prefix），建议预留 ≥ 12 GB。
+- **`analyze-installer.sh`**：目录型离线包的 32 位提示改为指向 `probe-32bit.sh` 并要求实测，不再暗示"换成系统 Wine 就行"。
+- **`diagnostics`**：5 处 `pgrep -f 'app.exe'` 改为 `'[a]pp\.exe'`，消除自匹配。
+
+### 说明
+
+- SKILL.md 正文本轮已达 token 上限（4976 / 5000）。按项目自身规则，后续新增**必须先下沉到 `references/`**，否则 `validate.sh` 会硬失败。
+
 ## [2.3.0] - 2026-12-08
 
 **主题：接入场景评测的自动评分器（grader）。**

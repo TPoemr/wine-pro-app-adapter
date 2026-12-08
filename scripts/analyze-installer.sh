@@ -62,7 +62,7 @@ done
 if [ -z "$FILE" ]; then
     printf '缺少 --file <安装包>\n' >&2; usage >&2; exit 2
 fi
-if [ ! -f "$FILE" ]; then
+if [ ! -f "$FILE" ] && [ ! -d "$FILE" ]; then
     printf '文件不存在: %s\n' "$FILE" >&2; exit 1
 fi
 
@@ -71,8 +71,13 @@ command -v file    >/dev/null 2>&1 || { printf '缺少 file 命令\n' >&2; exit 
 
 FILE_ABS="$(readlink -f "$FILE")"
 BASE="$(basename "$FILE_ABS")"
-SIZE="$(du -h "$FILE_ABS" | cut -f1)"
-SHA="$(sha256sum "$FILE_ABS" | cut -d' ' -f1 | cut -c1-16)"
+SIZE="$(du -sh "$FILE_ABS" 2>/dev/null | cut -f1)"
+# 目录型离线包没有单一 sha256；单文件才有
+if [ -f "$FILE_ABS" ]; then
+    SHA="$(sha256sum "$FILE_ABS" 2>/dev/null | cut -d' ' -f1 | cut -c1-16)"
+else
+    SHA="（目录型包，无单一哈希）"
+fi
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/wine-preflight.XXXXXX")"
 EXTRACT="$TMP/extract"
 mkdir -p "$EXTRACT"
@@ -84,9 +89,33 @@ printf ' 安装包预检: %s\n' "$BASE"
 printf '════════════════════════════════════════════\n'
 
 # ---------------------------------------------------------------- 1. 识别类型
-# 判据优先级：magic > 扩展名 > 内容特征
+# 判据优先级：目录型离线包 > magic > 扩展名 > 内容特征
 TYPE="unknown"; TYPE_DESC=""; EXTRACTOR=""
 MAGIC="$(file -b "$FILE_ABS" 2>/dev/null || echo '')"
+
+# ★ 目录型离线包（Adobe ESD / Creative Cloud 离线介质、Autodesk ODIS 等）★
+#   这类"安装包"是**一个目录**而不是单个文件，必须在单文件逻辑之前识别，
+#   否则会被当成未知类型、给出错误的风险预判。
+if [ -d "$FILE_ABS" ]; then
+    TYPE="offline-dir"; TYPE_DESC="目录型离线安装包（Adobe ESD / CC 离线介质一类）"; EXTRACTOR=""
+    # 识别具体产品与版本
+    _apps=""
+    if [ -d "$FILE_ABS/products" ]; then
+        for d in "$FILE_ABS"/products/*/; do
+            [ -d "$d" ] || continue
+            _sap=$(basename "$d")
+            _ver=$(grep -o '"CodexVersion"[[:space:]]*:[[:space:]]*"[^"]*"' "$d"/[Aa]pplication.json 2>/dev/null \
+                   | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+            _nm=$(grep -o '"Name"[[:space:]]*:[[:space:]]*"[^"]*"' "$d"/[Aa]pplication.json 2>/dev/null \
+                  | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+            _pf=$(grep -o '"Platform"[[:space:]]*:[[:space:]]*"[^"]*"' "$d"/[Aa]pplication.json 2>/dev/null \
+                  | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+            _apps="$_apps$_sap:$_nm$_ver/$_pf "
+        done
+    fi
+    OFFLINE_APPS="$_apps"
+    OFFLINE_PRODUCTS_DIR="$FILE_ABS/products"
+fi
 
 case "$MAGIC" in
     *"MSI"*|*"Windows Installer"*) TYPE="msi"; TYPE_DESC="Windows Installer (MSI)"; EXTRACTOR="msi" ;;
@@ -112,6 +141,24 @@ printf '  类型      : %s (%s)\n' "$TYPE_DESC" "$TYPE"
 printf '  大小      : %s\n' "$SIZE"
 printf '  sha256[:16]: %s\n' "$SHA"
 printf '  magic     : %s\n' "${MAGIC:0:80}"
+
+# 目录型离线包：打印产品清单 + 两条高价值警告
+if [ "$TYPE" = "offline-dir" ]; then
+    printf '  包含产品  : %s\n' "${OFFLINE_APPS:-（未在 products/ 下找到清单）}"
+    printf '\n'
+    printf '  ★ 两条必查项:\n'
+    printf '    1) 清单文件名大小写: Linux 区分大小写, 多数工具按 <SAP>/Application.json 查找,\n'
+    printf '       而包内通常是 application.json —— 不补软链会被判为"不是有效离线包":\n'
+    printf '         for d in "%s"/products/*/; do [ -f "$d/application.json" ] && \\\n' "$FILE_ABS"
+    printf '           [ ! -e "$d/Application.json" ] && ln -sfn application.json "$d/Application.json"; done\n'
+    printf '    2) 安装器位数: Set-up.exe / 安装管理器通常是 32 位 stub。payload 是 64 位不代表装得上:\n'
+    printf '       32 位引导器要有可用的 32 位执行能力(wow64), 而"文件齐全"不等于"能跑"。\n'
+    printf '       装之前先实测, 别等安装器零日志卡住:\n'
+    printf '         scripts/probe-32bit.sh --wine <wine> --prefix <已初始化的 prefix>\n'
+    printf '       退出码 0=可运行 1=报错 2=挂死 3=无法判定 —— 非 0 就别在这台机上硬装。\n'
+    printf '       详见 references/methodology.md §1.3 与 references/vendor-adobe.md §6.3\n'
+    printf '\n'
+fi
 
 # ---------------------------------------------------------------- 2. 解包
 # 工具可用性
@@ -171,7 +218,11 @@ try_extract() {
 }
 
 printf '\n  → 解包中'
-if try_extract "$EXTRACTOR"; then
+if [ "$TYPE" = "offline-dir" ]; then
+    # 目录型离线包不需要解包：payload 本来就是目录里的文件
+    printf ' … 跳过（目录型包无需解包）\n'
+    EXTRACTED=1
+elif try_extract "$EXTRACTOR"; then
     EXTRACTED=1
     printf ' … 成功\n'
 else

@@ -190,6 +190,67 @@ if [ -n "$winebin" ]; then
     fi
     wv=$("$winebin/wine" --version 2>/dev/null | head -1 || true)
     kv "wine --version" "${wv:-(无法执行, 可能缺依赖)}"
+
+    # ★ 多套 Wine 共存检测 ★
+    #   同一台机器上可能同时有 Neutron 定制 Wine（外部盘）与系统 Wine（/usr/bin/wine）。
+    #   ★ 不要按「定制版 / 系统版」贴能力标签 ★ —— 标签会骗人：
+    #     本项目实测一套 Neutron 运行时**带** lib/wine/i386-unix（真 32 位 loader），
+    #     而一套 wow64 构建的 /usr/bin/wine 却一个 32 位进程都起不来。
+    #     32 位能力只能实测（probe-32bit.sh），不能靠发行方式推断。
+    other_wine=""
+    for cand in $(command -v wine 2>/dev/null || true) /usr/bin/wine /usr/local/bin/wine; do
+        [ -n "$cand" ] && [ -x "$cand" ] || continue
+        [ "$(dirname "$cand")" = "$winebin" ] && continue
+        other_wine="$cand"
+        break
+    done
+    if [ -n "$other_wine" ]; then
+        ow_ver=$("$other_wine" --version 2>/dev/null | head -1 || true)
+        kv "另一套 Wine" "$other_wine  (${ow_ver:-版本未知})"
+        if [ "$wine_src" != "system PATH" ] && [ "$wine_src" != "find 兜底" ]; then
+            warnings+=("本机存在两套 Wine：当前用 $winebin，另一套在 $other_wine。")
+            warnings+=("32 位能力**不要按「定制版 / 系统版」猜**，两套各自实测：")
+            warnings+=("    scripts/probe-32bit.sh --wine <wine 路径> --prefix <已初始化的 prefix>")
+        fi
+    fi
+    # ★ 32 位能力：静态清单 + 实跑判决 ★
+    #   静态清单（i386-windows / i386-unix / wow64.dll）只能说明「文件在不在」，
+    #   **不能**说明「能不能跑」。实测反例：i386 PE 1103 个、wow64.dll 齐全、
+    #   prefix 的 syswow64 有 881 个条目 —— 32 位进程照样静默挂死、零日志。
+    #   所以判决权交给 probe-32bit.sh：真跑一个 32 位 cmd.exe，三态输出。
+    n32=$(ls "$winebin"/../lib/wine/i386-windows/ 2>/dev/null | grep -c . || true)
+    has_iunix="无"; [ -d "$winebin/../lib/wine/i386-unix" ] && has_iunix="有"
+    has_wow64="无"; [ -f "$winebin/../lib/wine/x86_64-windows/wow64.dll" ] && has_wow64="有"
+    kv "32 位文件" "i386 PE ${n32} 个 / i386-unix ${has_iunix} / wow64.dll ${has_wow64}（仅供参考）"
+
+    here="$(cd "$(dirname "$0")" && pwd)"
+    if [ -x "$here/probe-32bit.sh" ]; then
+        # 注意：probe 用的是本探针要用的那套 wine，不是 PATH 里那套
+        if [ "$quiet" -eq 1 ]; then
+            "$here/probe-32bit.sh" --wine "$winebin/wine" --prefix "$prefix" --quiet >>/dev/null 2>&1
+            p32_rc=$?
+        else
+            p32_out=$("$here/probe-32bit.sh" --wine "$winebin/wine" --prefix "$prefix" 2>&1)
+            p32_rc=$?
+        fi
+        case "$p32_rc" in
+            0) kv "32 位实跑" "✅ 可运行（实测跑通）" ;;
+            1) kv "32 位实跑" "❌ 不可运行（有明确报错，见 probe-32bit.sh 输出）"
+               warnings+=("此 Wine 的 32 位路径有明确报错 —— 32 位安装器（Adobe CC Set-up.exe 等）装不了。") ;;
+            2) kv "32 位实跑" "⏳ 挂死（超时无任何输出）★ 最迷惑的一种"
+               warnings+=("★ 32 位进程静默挂死：没有任何报错、看起来像「卡在初始化」。")
+               warnings+=("  典型受影响场景：Adobe CC 的 32 位 Set-up.exe、旧版 InstallShield、部分 ODIS 安装器。")
+               warnings+=("  **不要**试图补 syswow64 文件绕开 —— 挂死在 loader 层，补文件无效。")
+               warnings+=("  先看同一份输出里 wineserver 那行：它也挂 → 宿主/服务层问题；它正常 → loader 层问题。")
+               warnings+=("  排查顺序见 references/methodology.md §1.3.2「零输出挂死三分类」。") ;;
+            3) kv "32 位实跑" "❓ 无法判定（缺已初始化的 prefix / syswow64）"
+               warnings+=("32 位能力未能实测 —— 先按 references/methodology.md §1.4 准备一个可用的 prefix。") ;;
+            *) kv "32 位实跑" "❓ 未知退出码 $p32_rc" ;;
+        esac
+    else
+        kv "32 位实跑" "(probe-32bit.sh 不在同目录，跳过实跑)"
+        warnings+=("未做 32 位实跑探测 —— 判断 32 位能力必须实测，别信 i386 PE 文件数量。")
+    fi
 else
     kv "wine 路径" "(未找到)"
     blockers+=("找不到 wine 可执行文件 (检查 NEUTRON_ROOT / 外部盘是否挂载 / PATH)")

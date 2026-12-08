@@ -18,6 +18,7 @@
 ## 目录
 
 - [0. 诊断总原则](#0-诊断总原则)
+  - [0.1 ★ `pgrep -f` 会匹配到你自己的那条命令行](#01-pgrep-f-会匹配到你自己的那条命令行)
 - [1. WINEDEBUG 语法](#1-winedebug-语法)
   - [1.1 class（消息级别）](#11-class消息级别)
   - [1.2 channel（通道名）](#12-channel通道名)
@@ -92,6 +93,30 @@ wine app.exe 2>app.log; echo "exit=$?"
 wc -l app.log
 grep -iE 'err:|fixme:.*(fail|error)' app.log | head -40
 ```
+
+### 0.1 ★ `pgrep -f` 会匹配到你自己的那条命令行
+
+【本项目实测】用 `pgrep -af wine` 查进程，输出里出现一个**巨大**的、命令行长达几千字符的进程 —— 那不是 wine，那是**正在执行这条 pgrep 的外层 shell**（`bash -c '... pgrep -af wine ...'`）。它的命令行里含 "wine"，自然被 `-f`（匹配完整命令行）命中。
+
+后果：① 输出被噪声淹没，看起来"wine 在跑"；② 拿这个 PID 去 `kill` / `cat /proc/<pid>/environ` / 读 `/proc/<pid>/status`，读的是自己的 shell，结论全错。**这类误判会让人以为"进程还在、只是没界面"，从而放弃真正的排查方向。**
+
+```bash
+# ✗ 会自匹配（外层 shell 的命令行含 wine）
+pgrep -af wine
+
+# ✓ 办法 1：字符类打断自匹配（模式串 "[w]ine" 不等于命令行里的 "wine"）
+pgrep -af '[w]ine'
+
+# ✓ 办法 2：按进程名精确匹配（不含参数，最稳）
+pgrep -ax wineserver
+pgrep -ax wine64-preloader
+
+# ✓ 办法 3：自己起进程时存 PID，之后用 PID 判断存活
+"$WINE" app.exe & pid=$!
+kill -0 "$pid" 2>/dev/null && echo "还活着"
+```
+
+★ 同理适用于 `ps aux | grep wine`（要写 `| grep '[w]ine'`）和 `grep -c` 统计。**诊断脚本里凡是按名字找进程的地方，都要用 `-x` 或字符类打断。**
 
 ---
 
@@ -420,7 +445,7 @@ WINEPREFIX=$WINEPREFIX winedbg app.exe
 
 # 方式 B：attach 到已运行/已卡住的进程
 #   先找 PID
-pgrep -f 'app.exe' || true
+pgrep -f '[a]pp\.exe' || true
 WINEPREFIX=$WINEPREFIX winedbg --command "bt all" --pid <PID>
 
 # 方式 C：崩溃后自动进调试器（gdb 风格）
@@ -446,7 +471,7 @@ sudo sysctl -w kernel.yama.ptrace_scope=1
 backtrace 里的裸地址（如 `0x00007f1234567890`）要映射成「模块 + 偏移」才有意义。
 
 ```bash
-PID=$(pgrep -f 'app.exe' | head -1)
+PID=$(pgrep -f '[a]pp\.exe' | head -1)
 echo "PID=$PID"
 
 # 1) 导出进程内存映射
@@ -556,7 +581,7 @@ done
 ### 5.2 一行版（快速看）
 
 ```bash
-PID=$(pgrep -f 'app.exe' | head -1)
+PID=$(pgrep -f '[a]pp\.exe' | head -1)
 for t in /proc/$PID/task/*; do
   printf '%-8s %-16s %-10s wchan=%-20s syscall=%s\n' \
     "${t##*/}" \
@@ -586,7 +611,7 @@ done
 
 ```bash
 # 便捷判断：隔 2 秒拍两次，看 vol 是否增长
-PID=$(pgrep -f 'app.exe' | head -1)
+PID=$(pgrep -f '[a]pp\.exe' | head -1)
 for i in 1 2; do
   awk '/^voluntary_ctxt_switches:/{print "vol=" $2}' /proc/$PID/task/$PID/status
   sleep 2
@@ -638,7 +663,7 @@ awk '/trace:relay:/ { line=$0; sub(/^[^:]*:trace:relay:/,"",line);
 ### 6.1 确认 RSS 是线性暴涨（而不是一次性大分配）
 
 ```bash
-PID=$(pgrep -f 'app.exe' | head -1)
+PID=$(pgrep -f '[a]pp\.exe' | head -1)
 # 每 2 秒采样一次 RSS，输出成序列
 for i in $(seq 1 30); do
   awk '/^VmRSS:/{printf "%s %d MB\n", strftime("%H:%M:%S"), $2/1024}' /proc/$PID/status 2>/dev/null
@@ -831,7 +856,7 @@ unset WINEDLLOVERRIDES      # ★ 确保不再被环境变量压制
 set -euo pipefail          # ← 凶手在这里
 
 # ✗ 致命：没有匹配时 pgrep 返回 1，脚本立刻退出
-PID=$(pgrep -f 'app.exe')
+PID=$(pgrep -f '[a]pp\.exe')
 
 # ✗ 同样致命：grep 无匹配返回 1
 grep 'error' app.log > /dev/null
@@ -850,12 +875,12 @@ set -euo pipefail
 export WINEPREFIX="$HOME/wineprefixes/app"
 
 # ✓ 方案 1：|| true（最简单）
-PID=$(pgrep -f 'app.exe' || true)
+PID=$(pgrep -f '[a]pp\.exe' || true)
 grep -q 'ready' app.log || true
 diff a.txt b.txt || true
 
 # ✓ 方案 2：if 形式（更清晰，语义明确）
-if PID=$(pgrep -f 'app.exe'); then
+if PID=$(pgrep -f '[a]pp\.exe'); then
   echo "已在运行: $PID"
 else
   echo "未运行，启动之"
@@ -869,13 +894,13 @@ fi
 
 # ✓ 方案 4：需要拿退出码但不退出脚本
 set +e
-pgrep -f 'app.exe' > /dev/null
+pgrep -f '[a]pp\.exe' > /dev/null
 rc=$?
 set -e
 echo "pgrep 退出码=$rc"
 
 # ✓ 方案 5：|| 后面接有意义的兜底
-PID=$(pgrep -f 'app.exe' || echo "")
+PID=$(pgrep -f '[a]pp\.exe' || echo "")
 if [ -z "$PID" ]; then echo "没有进程"; fi
 ```
 
@@ -927,7 +952,7 @@ export LANG=zh_CN.UTF-8
 export LC_ALL=zh_CN.UTF-8
 
 # ★ 所有"探测类"命令都要保护
-RUNNING=$(pgrep -f 'app.exe' || true)
+RUNNING=$(pgrep -f '[a]pp\.exe' || true)
 if [ -n "${RUNNING:-}" ]; then
   echo "已在运行: $RUNNING"
   exit 0
