@@ -3,6 +3,40 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.2.0] - 2026-12-08
+
+**主题：评测集（evals/）——让"改坏了"可被自动发现。**
+
+### 新增
+
+- **`evals/evals.json`**：6 个场景评测（官方 schema：id/prompt/expected_output/expectations）
+  1. 装 SolidWorks 2025 —— 测 vendor 覆盖缺口的诚实处理
+  2. Origin OOM —— 测核心诊断能力（是否定位到 UCRT 转发器而非"内存泄漏"）
+  3. AutoCAD 三按钮 —— 测窗口层机制理解（DWM / 虚拟桌面 / f012 vs f120）
+  4. 卡在"正在初始化" —— 测 D-Bus 锁反转诊断
+  5. setup.exe 预检 —— 测 v2.1.0 新增的预检能力与边界说明
+  6. Steam 游戏 —— **负向场景**，测是否被引导到 Proton 而非硬套专业软件流程
+
+- **`evals/trigger-queries.json`**：22 条触发测试（应触发 12 / 不应触发 10）
+  - 负向样本刻意选**共享词汇但归属不同**的陷阱：Steam 游戏、Blender、Windows 侧缺 DLL、Docker 里 wine、Linux 装微信、Wine 没声音、Krita
+  - 格式可直接喂给官方 `run_eval.py --eval-set`
+
+- **`evals/run-evals.sh`**：两层评测运行器
+  - 第一层（默认）：纯静态校验，**不依赖任何 agent CLI**——schema 合规、id 唯一、expectations 引用的脚本/文档存在、正负样本数量、description 术语覆盖
+  - 第二层（`--trigger`）：真实触发测试，自动对接官方 `run_eval.py`
+
+- **`evals/README.md`**：为何要评测、两层设计、六个场景说明、判据、如何加新评测、跨 agent 对接方式
+
+### 评测首次运行就抓到问题
+
+静态校验发现 **description 未覆盖 `locale`、`app_id`、`WoW64`、`AppDB` 四个核心术语**——意味着用户说"界面变英文"或"任务栏图标不对"时可能触发不准。已据此改进 description（592 字符，仍在 1024 上限内）。
+
+### 变更
+
+- `validate.sh` 增加第 7 节，把 evals 校验纳入质量门（现 22 项）
+- README 补评测章节与目录结构
+- AGENTS.md 补"改完跑 evals"的约束
+
 ## [2.1.0] - 2026-12-08
 
 **主题：安装前预检——从"装完再修"变成"装前预判"。**

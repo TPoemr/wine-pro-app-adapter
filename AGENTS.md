@@ -118,19 +118,23 @@ scripts/new-app-launcher.sh --name app --prefix <path> --exe <path> --vdesk WxH 
 
 ## 修改本仓库时
 
-改完任何内容跑质量门：
+改完任何内容跑两道门：
 
 ```bash
-./validate.sh
+./validate.sh          # 质量门：结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals
+./evals/run-evals.sh   # 评测集：6 个场景 + 22 条触发样本的一致性
 ```
 
-它检查：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`。
+`validate.sh` 检查：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`。
+
+`evals/run-evals.sh` 检查：`evals.json` 是否符合官方 schema、expectations 引用的 `scripts/*.sh`/`references/*.md` 是否真实存在、trigger 样本正负数量、**description 是否覆盖核心术语**（这一项抓到过真问题）。
 
 其它约束：
 - `SKILL.md` 保持 < 500 行、body < 5000 tokens；详细材料放 `references/`，保持引用一层深度
 - `name` 必须与目录名一致（`wine-pro-app-adapter`）
 - 不要在 `SKILL.md` frontmatter 里加规范外字段（WorkBuddy 需要的 `agent_created` 由 `install.sh` 安装时注入）
 - 新增 reference 若超过 100 行，顶部必须加带锚点的目录
+- **每修一个真实 bug，就把它加进 `evals/evals.json` 的一条负向断言**，防止回归
 
 ## License
 

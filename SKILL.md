@@ -1,11 +1,11 @@
 ---
 name: wine-pro-app-adapter
-description: 在 Linux 上用 Wine 安装、适配和排查 Windows 专业软件（Autodesk AutoCAD、Adobe Photoshop、Dassault CATIA、OriginLab Origin 等 CAD/CAE/科学计算/创意类软件）。当用户要把 Windows 专业软件装到 Linux、排查 Wine 启动失败/OOM 内存暴涨/DLL 缺失/窗口缺少最小化最大化关闭按钮/还原按钮点击无效/界面变英文/任务栏图标不对/卡在"正在初始化"/黑屏花屏、或需要为新软件生成 Wine 启动器时使用。涵盖 prefix 管理、winetricks、VC++/UCRT 运行库修复、DLL override 配置、虚拟桌面、Wayland/X11 图形栈、D-Bus 死锁规避与系统化诊断。Do NOT use for software with a native Linux build, for Steam/Proton gaming (use Proton directly), for pure Windows-side troubleshooting, or for generic Linux system administration unrelated to Wine.
+description: 在 Linux 上用 Wine 安装、适配和排查 Windows 专业软件（Autodesk AutoCAD、Adobe Photoshop、Dassault CATIA、OriginLab Origin 等 CAD/CAE/科学计算/创意类软件）。当用户要把 Windows 专业软件装到 Linux、排查 Wine 启动失败/OOM 内存暴涨/DLL 缺失/窗口缺少最小化最大化关闭按钮/还原按钮点击无效/界面变英文(locale)/任务栏图标不对(app_id)/卡在"正在初始化"/黑屏花屏、或需要为新软件生成 Wine 启动器时使用。涵盖 prefix 管理、winetricks、VC++/UCRT 运行库修复、DLL override 配置、虚拟桌面、WoW64、Wayland/X11 图形栈、D-Bus 死锁规避、安装包预检与系统化诊断，附 AppDB 评级与版本矩阵。Do NOT use for software with a native Linux build, for Steam/Proton gaming (use Proton directly), for pure Windows-side troubleshooting, or for generic Linux system administration unrelated to Wine.
 license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.1.0"
+  version: "2.2.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---

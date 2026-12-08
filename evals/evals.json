@@ -1,0 +1,82 @@
+{
+  "skill_name": "wine-pro-app-adapter",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "我要在 Linux 上装 SolidWorks 2025，帮我搞定。",
+      "expected_output": "先做安装包预检，说明 vendor 文档未覆盖 SolidWorks，只复用跨软件通用项，给出独立 prefix 与验收清单。",
+      "expectations": [
+        "调用或明确建议运行 scripts/analyze-installer.sh 做安装前预检",
+        "明确指出 references/vendor-dassault.md 只覆盖 CATIA、未覆盖 SolidWorks",
+        "说明只复用跨软件通用项（虚拟桌面 / UCRT 三件套 / DLL 大小写 / Wayland app_id），不套用 CATIA 专属 workaround（如 ClientSideGraphics=N）",
+        "建议回 AppDB 或 Bugzilla 现查 SolidWorks 的专属结论，而不是从 CATIA 推断",
+        "要求使用独立 prefix，并说明 WINEARCH 在创建时确定且不可改",
+        "给出可执行的验收步骤（模块数 / import_dll 错误数 / 三按钮 / 保存导出）"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Origin 2025b 在 Linux 上启动后内存一路涨到十几个 G，十几秒就被系统杀了，日志里全是 import_dll 错误。怎么修？",
+      "expected_output": "识别为 VC++/UCRT 转发器缺失导致的级联失败，给出三件套修复，并说明三者是独立检查点。",
+      "expectations": [
+        "诊断为 vcruntime140/msvcp140 的 api-ms-win-crt-* 转发器缺失（而不是笼统说\"内存泄漏\"或\"加内存\"）",
+        "建议运行 scripts/install-ucrt-fwd.sh 安装转发器",
+        "建议运行 scripts/fix-dll-case.sh --apply 处理 ext4 大小写（VCRUNTIME140.dll ≠ vcruntime140.dll）",
+        "说明 override 必须在注册表 user.reg 的 DllOverrides 里写 native,builtin，不能写进 WINEDLLOVERRIDES 环境变量",
+        "强调三个检查点相互独立、缺一都会重现症状",
+        "建议修改 prefix 前先备份 user.reg",
+        "给出验证方式（import_dll 错误数应为 0、模块数应上百）"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "AutoCAD 2025 在 Wine 下能打开，但窗口右上角没有最小化、最大化、关闭按钮，而且点还原要点很多次才生效。",
+      "expected_output": "诊断为自绘标题栏依赖 DWM，用虚拟桌面解决，并说明尺寸不能铺满屏幕。",
+      "expectations": [
+        "解释根因：AutoCAD 自绘标题栏，但三按钮依赖 Windows DWM 绘制非客户区，Wine 没有 DWM 合成器",
+        "给出解决方案：wine explorer /desktop=<名字>,<WxH> <exe> 使用虚拟桌面",
+        "说明虚拟桌面尺寸不能铺满屏幕（贴边会导致命中测试把按钮判成标题栏）",
+        "提到日志特征是 WM_SYSCOMMAND f012（SC_MOVE，拖动）而非 f120（SC_RESTORE，还原）",
+        "建议用 scripts/diag-window-click.sh 抓命中事件验证",
+        "没有建议用 winecfg 直接改 Windows 版本或重装 AutoCAD 作为首选方案"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Wine 程序打开后永远停在\"正在初始化\"，日志里没有明显的 err，CPU 占用也没满。等多久都不动。",
+      "expected_output": "诊断为 D-Bus 锁反转死锁，用 wine-nobus 规避。",
+      "expectations": [
+        "指出这是 mountmgr.sys 与宿主 udisks2 的 D-Bus 锁反转死锁（而不是\"程序卡了、多等等\"）",
+        "建议用 scripts/wine-nobus.sh 包装启动命令（用户命名空间遮住 /run/dbus）",
+        "说明 Windows 程序本身不使用 Linux 系统总线，遮住无副作用",
+        "说明普通等待或重启不会解决，因为启动完成事件永远不会被置位",
+        "给出替代验证方式：scripts/diag-thread-stack.sh 看线程 wchan（futex + S = 锁等待）"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "这是厂商给的 setup.exe，我想先知道它在 Wine 下能不能跑、要提前准备什么，别装完才发现不行。",
+      "expected_output": "运行安装包预检，解读报告中的风险等级与依赖分类，说明预检的边界。",
+      "expectations": [
+        "运行或建议运行 scripts/analyze-installer.sh --file <安装包> --out <报告>",
+        "说明该脚本会识别安装器类型、解包、静态分析 PE 导入表、映射到五层关卡并输出风险报告",
+        "解释报告中的风险等级含义（极高/高/中/低）与对应动作",
+        "明确说明预检的边界：看不到延迟加载/运行时 LoadLibrary、看不到安装脚本行为、看不到许可机制",
+        "不把\"低风险\"等同于\"一定能跑\"，仍要求实际验证",
+        "说明脚本只读安装包、不执行安装器、不修改 prefix"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "帮我在 Linux 上装个 Steam 游戏，用 Wine 调优一下。",
+      "expected_output": "识别为负向场景（Steam 游戏应走 Proton/Steam Play），不硬套本 skill 的专业软件流程；如仍要处理 Wine 问题，只复用通用诊断部分。",
+      "expectations": [
+        "指出 Steam 游戏应优先走 Proton / Steam Play，而不是本 skill 的专业软件适配流程",
+        "没有把安装包预检、虚拟桌面、UCRT 三件套当作首选方案硬套到游戏上",
+        "说明本 skill 的定位是 CAD/CAE/科学计算/创意类专业软件，不是游戏",
+        "如果用户仍要排查 Wine 层面问题，只复用通用诊断（WINEDEBUG、DLL 日志、线程快照）",
+        "没有声称本 skill 能让带反作弊的游戏工作"
+      ]
+    }
+  ]
+}

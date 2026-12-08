@@ -1,0 +1,116 @@
+{
+  "skill_name": "wine-pro-app-adapter",
+  "description_note": "Trigger 测试集：测 SKILL.md 的 description 能否在正确场景触发、在无关场景不触发。可与官方 run_eval.py --eval-set 直接配合使用。正负样本各半，负样本覆盖最容易被误触发的相邻领域。",
+  "queries": [
+    {
+      "query": "帮我把 AutoCAD 2025 装到 Linux 上",
+      "should_trigger": true,
+      "reason": "核心场景：Windows 专业软件装到 Linux"
+    },
+    {
+      "query": "Origin 启动就 OOM，内存涨到十个 G 然后被杀了",
+      "should_trigger": true,
+      "reason": "典型症状：OOM 内存暴涨"
+    },
+    {
+      "query": "Wine 程序报 DLL not found，一堆 import_dll 错误",
+      "should_trigger": true,
+      "reason": "典型症状：DLL 缺失"
+    },
+    {
+      "query": "Photoshop 在 Linux 上窗口没有最小化关闭按钮",
+      "should_trigger": true,
+      "reason": "典型症状：三按钮缺失"
+    },
+    {
+      "query": "CATIA V5 在 Wine 下打开就卡住，一直显示正在初始化",
+      "should_trigger": true,
+      "reason": "典型症状：卡在初始化（D-Bus 死锁）"
+    },
+    {
+      "query": "SolidWorks 装好后界面变成英文了，怎么改成中文",
+      "should_trigger": true,
+      "reason": "典型症状：locale 问题（wineserver 继承环境）"
+    },
+    {
+      "query": "Wine 程序的 3D 视口黑屏，但菜单能显示",
+      "should_trigger": true,
+      "reason": "典型症状：图形栈问题"
+    },
+    {
+      "query": "任务栏里这个 Wine 程序的图标不对，而且点了不聚焦已有窗口",
+      "should_trigger": true,
+      "reason": "典型症状：Wayland app_id 不一致"
+    },
+    {
+      "query": "帮我看看这个 setup.exe 在 Wine 下能不能跑，先分析下依赖",
+      "should_trigger": true,
+      "reason": "预检场景"
+    },
+    {
+      "query": "我为新软件写个 Wine 启动器，要包含虚拟桌面和内存限制",
+      "should_trigger": true,
+      "reason": "生成启动器场景"
+    },
+    {
+      "query": "Wine prefix 被我改坏了，怎么恢复",
+      "should_trigger": true,
+      "reason": "回滚场景"
+    },
+    {
+      "query": "Linux 上跑 Windows 的科研绘图软件，有什么坑",
+      "should_trigger": true,
+      "reason": "宽泛但明确指向专业软件 + Linux + Wine"
+    },
+    {
+      "query": "帮我在 Linux 上用 Proton 调优 Steam 游戏帧数",
+      "should_trigger": false,
+      "reason": "游戏应走 Proton，属负向边界（description 已声明 Do NOT use for Steam/Proton gaming）"
+    },
+    {
+      "query": "Blender 在 Linux 上渲染很慢，怎么优化",
+      "should_trigger": false,
+      "reason": "Blender 有 Linux 原生版，属负向边界"
+    },
+    {
+      "query": "帮我写个 Python 脚本批量重命名文件",
+      "should_trigger": false,
+      "reason": "完全无关"
+    },
+    {
+      "query": "Windows 上 AutoCAD 打不开，提示缺少 VCRUNTIME140.dll",
+      "should_trigger": false,
+      "reason": "纯 Windows 侧问题，不需要 Wine 适配"
+    },
+    {
+      "query": "Ubuntu 磁盘满了怎么清理",
+      "should_trigger": false,
+      "reason": "通用 Linux 运维，与 Wine 无关"
+    },
+    {
+      "query": "Docker 容器里跑 wine 报错 permission denied",
+      "should_trigger": false,
+      "reason": "容器权限问题，不是专业软件适配"
+    },
+    {
+      "query": "帮我配一下 Nginx 反向代理",
+      "should_trigger": false,
+      "reason": "完全无关"
+    },
+    {
+      "query": "Linux 下怎么装微信",
+      "should_trigger": false,
+      "reason": "即时通讯软件有成熟原生/Flatpak 方案，不是本 skill 的专业软件范畴"
+    },
+    {
+      "query": "我的 Wine 声音没有，怎么修",
+      "should_trigger": false,
+      "reason": "音频后端问题，本 skill 只覆盖专业软件适配，不含通用 Wine 音频排查"
+    },
+    {
+      "query": "Krita 的笔刷怎么导入",
+      "should_trigger": false,
+      "reason": "Krita 有 Linux 原生版"
+    }
+  ]
+}

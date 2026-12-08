@@ -145,7 +145,12 @@ wine-pro-app-adapter/
 ├── CHANGELOG.md                    # 版本变更记录
 ├── LICENSE                         # MIT
 ├── install.sh                      # 一键安装到各 agent（自动注入 WorkBuddy 字段）
-├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验
+├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验/evals
+├── evals/
+│   ├── evals.json                  # 6 个场景评测（官方 schema）
+│   ├── trigger-queries.json        # 22 条触发测试（12 应触发 / 10 不应触发）
+│   ├── run-evals.sh                # 两层评测运行器（静态校验 + 可选真实触发）
+│   └── README.md                   # 评测说明、判据、如何扩展
 ├── references/
 │   ├── preflight.md                # 安装包预检报告解读 + 依赖→处置对照
 │   ├── methodology.md              # Wine 通用方法论（894 行）
@@ -263,20 +268,32 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 - **scripts 在 Neutron Wine 11.10-240（Wayland/AMD）实测**，标准 Wine 应兼容但未逐一验证。详见 [`references/compatibility.md`](references/compatibility.md) 的环境快照。
 - 定制 Wine（如 Neutron）的 prefix 上**禁止 `wineboot -u`**——会 revert patched natives（dwrite/dcomp/dxcore），图形栈退回原状。
 - **版本矩阵会过期**。AppDB 评级和厂商立场随时间变化，`compatibility.md` 中标了核对时间，超过 6 个月请回 AppDB 复核。
-- **没有 evals 测试集**。当前质量靠 `validate.sh` 的结构校验 + 实战验证，尚未建立自动化 trigger/场景评测。
+- **有评测集但没有自动评分器**。`evals/` 提供了 6 个场景与 22 条触发样本，但场景评测的 grader 尚未接入（触发测试可对接官方 `run_eval.py`）。目前靠 `validate.sh` 的结构校验 + 人工判读 expectations。
 
 ## 维护与验证
 
 改任何内容后跑质量门：
 
 ```bash
-./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref）
+./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals）
 ./validate.sh --quick  # 跳过官方校验器（未装 skills-ref 时）
 ```
 
-校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`。
+校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`、evals 结构一致性。
 
 装官方校验器：`pip install skills-ref`
+
+### 评测
+
+```bash
+./evals/run-evals.sh            # 静态校验（任何环境可跑，< 1 秒）
+./evals/run-evals.sh --list     # 列出 6 个场景 + 22 条触发样本
+./evals/run-evals.sh --trigger  # 真实触发测试（需 claude CLI）
+```
+
+**两层设计**：第一层不依赖任何 agent CLI，检查 schema 合规、断言引用的文件是否存在、description 是否覆盖核心术语；第二层才让模型真跑。**首层已经抓到一个真问题**——description 漏了 `locale`/`app_id`/`WoW64`/`AppDB` 四个术语，导致"界面变英文"这类说法可能触发不准，已修正。
+
+6 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、以及**Steam 游戏这个负向场景**（应被引导到 Proton，而不是硬套专业软件流程）。详见 [`evals/README.md`](evals/README.md)。
 
 ## 设计原则
 

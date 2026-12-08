@@ -34,7 +34,7 @@ head_ "1. 目录结构"
 for f in SKILL.md README.md AGENTS.md LICENSE install.sh; do
     [[ -f "$ROOT/$f" ]] && ok "$f 存在" || bad "$f 缺失"
 done
-for d in references scripts; do
+for d in references scripts evals; do
     [[ -d "$ROOT/$d" ]] && ok "$d/ 存在" || bad "$d/ 缺失"
 done
 
@@ -188,6 +188,18 @@ except SystemExit as e: sys.exit(e.code or 0)
     fi
 else
     warn "未安装 skills-ref（pip install skills-ref），跳过官方校验"
+fi
+
+# ---------------------------------------------------------------- 7. 评测集
+head_ "7. 评测集（evals/）"
+if [ -x "$ROOT/evals/run-evals.sh" ]; then
+    if "$ROOT/evals/run-evals.sh" --quiet >/dev/null 2>&1; then
+        ok "evals 结构与一致性校验通过"
+    else
+        bad "evals 校验失败（跑 ./evals/run-evals.sh 看详情）"
+    fi
+else
+    warn "未找到 evals/run-evals.sh"
 fi
 
 # ---------------------------------------------------------------- 汇总
