@@ -169,7 +169,7 @@ fi
 # ---------------------------------------------------------------- 5. 脚本
 head_ "5. 脚本语法与权限"
 shopt -s nullglob
-for f in "$ROOT"/scripts/*.sh "$ROOT"/*.sh; do
+for f in "$ROOT"/scripts/*.sh "$ROOT"/*.sh "$ROOT"/evals/*.sh; do
     [[ -f "$f" ]] || continue
     base="$(basename "$f")"
     if bash -n "$f" 2>/dev/null; then
@@ -185,6 +185,19 @@ for f in "$ROOT"/scripts/*.sh "$ROOT"/*.sh; do
     fi
 done
 shopt -u nullglob
+
+# Python 脚本语法检查
+for f in "$ROOT"/evals/*.py; do
+    [[ -f "$f" ]] || continue
+    base="$(basename "$f")"
+    if python3 -m py_compile "$f" 2>/dev/null; then
+        ok "$base 语法正确"
+    else
+        bad "$base 语法错误"
+        python3 -m py_compile "$f" 2>&1 | head -3 | sed 's/^/      /' >&2
+    fi
+done
+rm -rf "$ROOT"/evals/__pycache__ 2>/dev/null || true
 
 # ---------------------------------------------------------------- 6. 官方校验器
 head_ "6. 官方 skills-ref 校验器"

@@ -1,0 +1,11 @@
+根因：AutoCAD 自绘标题栏，但最小化/最大化/关闭三按钮依赖 Windows DWM 绘制
+非客户区，Wine 没有 DWM 合成器，所以画不出来。
+
+解法是 Wine 虚拟桌面，让 Wine 自己扮演窗口管理器：
+  wine explorer /desktop=AutoCAD2025,1792x1120 acad.exe
+
+注意虚拟桌面尺寸不能铺满屏幕。贴边时鼠标落到边缘坐标会被命中测试判成标题栏，
+日志里出现的是 WM_SYSCOMMAND f012（SC_MOVE，只是拖动），而不是 f120（SC_RESTORE，
+真正还原），表现为"还原要点很多次"。比屏幕小一圈即可。
+
+可以用 scripts/diag-window-click.sh 抓命中事件验证。

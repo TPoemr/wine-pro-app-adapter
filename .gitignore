@@ -1,0 +1,14 @@
+# 评测运行产物（不提交）
+evals/runs/
+evals/fixtures/*/grading.json
+evals/fixtures/grading-all.json
+evals/fixtures/*/grade.txt
+*.log
+
+# 预检报告
+preflight-*.md
+
+# 编辑器/系统
+.DS_Store
+__pycache__/
+*.pyc

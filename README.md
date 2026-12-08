@@ -268,7 +268,8 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 - **scripts 在 Neutron Wine 11.10-240（Wayland/AMD）实测**，标准 Wine 应兼容但未逐一验证。详见 [`references/compatibility.md`](references/compatibility.md) 的环境快照。
 - 定制 Wine（如 Neutron）的 prefix 上**禁止 `wineboot -u`**——会 revert patched natives（dwrite/dcomp/dxcore），图形栈退回原状。
 - **版本矩阵会过期**。AppDB 评级和厂商立场随时间变化，`compatibility.md` 中标了核对时间，超过 6 个月请回 AppDB 复核。
-- **有评测集但没有自动评分器**。`evals/` 提供了 6 个场景与 22 条触发样本，但场景评测的 grader 尚未接入（触发测试可对接官方 `run_eval.py`）。目前靠 `validate.sh` 的结构校验 + 人工判读 expectations。
+- **评分器是规则驱动，不是语义理解**。`grade.py` 能可靠抓住"用错工具/漏关键步骤/给了被禁止的建议"，但抓不住"逻辑正确但表述混乱"。这类仍需人工判读——所以保留了"待复核"这一档，判不了就标 `null` 而不假装通过。
+- **真实场景运行需要 agent CLI**。`run-scenarios.sh` 能自动探测 claude/codex/gemini/aider，没有时可用 `--transcripts` 手工喂回答；元测试与结构校验不受影响。
 
 ## 维护与验证
 
@@ -286,14 +287,19 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 ### 评测
 
 ```bash
-./evals/run-evals.sh            # 静态校验（任何环境可跑，< 1 秒）
+./evals/run-evals.sh            # 结构校验 + 评分器元测试（任何环境可跑，< 1 秒）
 ./evals/run-evals.sh --list     # 列出 6 个场景 + 22 条触发样本
-./evals/run-evals.sh --trigger  # 真实触发测试（需 claude CLI）
+./evals/run-scenarios.sh        # 真实运行 + 打分（自动探测 agent CLI）
+./evals/run-scenarios.sh --transcripts <dir>   # 只给已有回答打分
 ```
 
-**两层设计**：第一层不依赖任何 agent CLI，检查 schema 合规、断言引用的文件是否存在、description 是否覆盖核心术语；第二层才让模型真跑。**首层已经抓到一个真问题**——description 漏了 `locale`/`app_id`/`WoW64`/`AppDB` 四个术语，导致"界面变英文"这类说法可能触发不准，已修正。
+**三层设计**：① 静态校验——schema 合规、断言引用的文件是否存在、description 是否覆盖核心术语；② **评分器元测试**——用 6 份模拟回答验证 `grade.py` 本身没坏；③ 真实运行与打分。前两层不依赖任何 agent CLI。
 
-6 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、以及**Steam 游戏这个负向场景**（应被引导到 Proton，而不是硬套专业软件流程）。详见 [`evals/README.md`](evals/README.md)。
+评分器 `grade.py` 输出官方 `grading.json` 格式，采用三档判定：**显式规则**（`checks.json`，20 条）→ **自动提取**（技术标识符 + 中文锚点）→ **无法判定**（标 `null`，不计入通过率，待人工复核）。判不了就诚实标 null，不做假绿灯。
+
+6 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、以及 **Steam 游戏这个负向场景**（应被引导到 Proton，而不是硬套专业软件流程）。
+
+**元测试已经抓出两个真 bug**：`checks.json` 键与断言文本不一致导致规则静默失效、`winecfg` 因纯小写未被提取导致负向断言失效。详见 [`evals/README.md`](evals/README.md)。
 
 ## 设计原则
 

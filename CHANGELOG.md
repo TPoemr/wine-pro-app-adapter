@@ -3,6 +3,51 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.3.0] - 2026-12-08
+
+**主题：接入场景评测的自动评分器（grader）。**
+
+### 新增
+
+- **`evals/grade.py`**：场景评分器
+  - 输入 transcript + `evals.json` 的 expectations，输出官方 `grading.json` 格式
+  - **三档判定**：显式规则（`checks.json`）→ 自动提取（技术标识符 + 中文锚点）→ 无法判定（标 `null`，不计入通过率）
+  - 支持 `--transcript`（单条）/ `--run-dir`（整批）/ `--json`（机器可读）
+  - 判不了就诚实标 null——**不做假绿灯**
+
+- **`evals/checks.json`**：20 条断言的显式判定规则
+  - `must_include` / `must_not_include` / `any_of` 三种规则类型
+  - 用于自动提取不可靠的两类断言：含否定语义的表述、只含软件名的断言
+
+- **`evals/run-scenarios.sh`**：场景运行器
+  - 自动探测 claude / codex / gemini / aider，也可 `--agent "<自定义命令>"`
+  - `--transcripts <dir>` 模式：跳过运行，只给已有回答打分（任何来源都行）
+  - 逐场景输出 transcript + grading.json，汇总通过率与阈值判定
+
+- **`evals/fixtures/`**：6 份对照样本 + `cases.json`
+  - 3 组"正确 vs 错误"配对，覆盖场景 2（OOM）、场景 3（三按钮负向断言）、场景 6（Steam 负向边界）
+  - 判据：好样本必须 100%，坏样本必须 ≤ 40%
+  - **这是评分器的元测试**——grader 自己也会坏，没有元测试它静默失效只表现为"全都通过"
+
+- `.gitignore`：排除 runs/ 与评测运行产物
+
+### 修复（均由元测试抓出）
+
+- `grade.py` 假设 `checks.json` 是嵌套结构（`{eval_id: {exp: rule}}`），但实际写成扁平结构，导致**全部 20 条规则静默失效**。已改为兼容两种结构。
+- `winecfg` 这类纯小写、无连字符、无数字的技术词**完全未被提取**，导致负向断言失效。已加 `KNOWN_TOOLS` 词典（winecfg / winetricks / prefix / dxvk 等）。
+- 负向断言把"场景主语"当证据：断言"没有建议用 winecfg 改 AutoCAD 版本"，正确答案提到 AutoCAD 就被判失败。已加 `SUBJECT_NAMES` 排除名单。
+- `checks.json` 中 1 条规则的键与 `evals.json` 断言文本不一致（"定位到" vs "指出"），导致该规则失效。已校正。
+
+### 变更
+
+- 场景 6 的两条断言改写为**可验证的正向表述**（"说明 X 不适用于游戏"而非"没有把 X 硬套"）——字符串匹配读不懂"不要用 X"，这是评测设计原则：**断言要按可验证的观察写，不要按不应发生写**
+- `evals/README.md` 扩写：评分器原理、三档判定、两个实测踩过的坑、元测试说明、判据与可信度分级
+- README 移除"grader 未接入"的已知限制，改为说明规则驱动的边界
+
+### 实测
+
+6 份对照样本全部正确区分：3 个正确回答 100% 通过、3 个错误回答 0% 通过、**0 条待复核**（自动判定覆盖 35 条断言的 100%）。
+
 ## [2.2.0] - 2026-12-08
 
 **主题：评测集（evals/）——让"改坏了"可被自动发现。**

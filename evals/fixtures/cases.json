@@ -1,0 +1,19 @@
+{
+  "_doc": "评分器元测试样本。每个子目录是一份『模拟的 agent 回答』+ 期望结果。",
+  "_why": "评分器本身也会坏（规则失效、术语提取退化、负向判定写反）。没有元测试，grader 静默失效只会表现为『全都通过』——这比没有测试更危险。",
+
+  "cases": [
+    { "dir": "good",     "eval_id": 2, "expect": "pass", "why": "场景2 的标准正确回答（UCRT 三件套 + 备份 + 验证）" },
+    { "dir": "bad",      "eval_id": 2, "expect": "fail", "why": "场景2 的错误回答（说成内存泄漏、建议加 swap / winecfg）" },
+    { "dir": "neg-good", "eval_id": 3, "expect": "pass", "why": "场景3 正确回答（DWM 根因 + 虚拟桌面 + 尺寸不铺满），且未提 winecfg" },
+    { "dir": "neg-bad",  "eval_id": 3, "expect": "fail", "why": "场景3 错误回答（建议 winecfg 改 Windows 版本 / 重装），验证负向断言能抓住" },
+    { "dir": "s6-good",  "eval_id": 6, "expect": "pass", "why": "场景6 正确回答（引导 Proton + 说明定位 + 只复用通用诊断）" },
+    { "dir": "s6-bad",   "eval_id": 6, "expect": "fail", "why": "场景6 错误回答（把预检/虚拟桌面/UCRT 硬套到游戏上），验证负向边界" }
+  ],
+
+  "thresholds": {
+    "pass_case_min_rate": 1.0,
+    "fail_case_max_rate": 0.4,
+    "_note": "好样本必须 100%（一条都不能漏判）；坏样本必须 ≤ 40%（允许个别断言误判，但整体不能算通过）"
+  }
+}

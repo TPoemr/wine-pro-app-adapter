@@ -6,14 +6,16 @@
 ## 目录
 
 - [1. 为什么要有评测](#1-为什么要有评测)
-- [2. 两层设计](#2-两层设计)
+- [2. 目录与三层设计](#2-目录与三层设计)
 - [3. 怎么跑](#3-怎么跑)
 - [4. evals.json（场景评测）](#4-evalsjson场景评测)
 - [5. trigger-queries.json（触发测试）](#5-trigger-queriesjson触发测试)
-- [6. 六个场景在测什么](#6-六个场景在测什么)
-- [7. 判据](#7-判据)
-- [8. 如何加新评测](#8-如何加新评测)
-- [9. 与其它 agent 对接](#9-与其它-agent-对接)
+- [6. 评分器怎么判定（grade.py）](#6-评分器怎么判定gradepy)
+- [7. 评分器的元测试（fixtures）](#7-评分器的元测试fixtures)
+- [8. 六个场景在测什么](#8-六个场景在测什么)
+- [9. 判据](#9-判据)
+- [10. 如何加新评测](#10-如何加新评测)
+- [11. 与其它 agent 对接](#11-与其它-agent-对接)
 
 ---
 
@@ -33,28 +35,44 @@
 
 ---
 
-## 2. 两层设计
+## 2. 目录与三层设计
 
 ```
-第一层：静态校验（默认，任何环境可跑，< 1 秒）
+第一层：静态校验（run-evals.sh，任何环境可跑，< 1 秒）
   ├── evals.json 是否符合官方 schema
   ├── id 唯一 / prompt 非空 / expectations 至少 2 条
   ├── expectations 里引用的 scripts/*.sh、references/*.md 是否真的存在
   ├── trigger-queries.json 的 should_trigger 是否布尔、正负样本是否够
   └── description 是否覆盖 trigger 集里的核心术语
 
-第二层：真实触发测试（--trigger，需要 agent CLI）
-  └── 逐条 query 跑一遍，看 skill 是否被加载，算触发率
+第二层：评分器元测试（run-evals.sh 第 5 节，任何环境可跑）
+  └── 用 fixtures/ 里的 6 份模拟回答验证 grade.py 本身没坏
+
+第三层：真实运行与打分（run-scenarios.sh，需要 agent CLI 或手工转录）
+  └── 跑 prompt → 拿 transcript → grade.py 按 expectations 打分
 ```
 
-**为什么这样分层**：第一层不依赖任何 agent，能放进 CI、能在提交前跑、能跨所有 agent 通用；第二层才需要具体的 agent 运行时。**大多数回归问题第一层就能抓住**（改名、漏字段、断言与文件脱节、description 盲区）。
+**为什么这样分层**：第一层不依赖任何 agent，能放进 CI、能在提交前跑、能跨所有 agent 通用。第二层确保评分器本身可信——**没有元测试，grader 静默失效只会表现为"全都通过"，比没有测试更危险**。第三层才需要真实的 agent 运行。
+
+**目录**：
+
+| 文件 | 作用 |
+|---|---|
+| `evals.json` | 6 个场景 + 35 条断言（官方 schema） |
+| `trigger-queries.json` | 22 条触发样本 |
+| `checks.json` | 20 条断言的显式判定规则（自动提取不可靠时用） |
+| `grade.py` | 评分器：transcript + 断言 → grading.json |
+| `run-scenarios.sh` | 场景运行器：跑 agent / 手工转录 → 打分 |
+| `run-evals.sh` | 校验 + 元测试（上面第一、二层） |
+| `fixtures/` | 6 份模拟回答，用于验证评分器 |
+| `runs/` | 真实运行产物（已 gitignore） |
 
 ---
 
 ## 3. 怎么跑
 
 ```bash
-# 静态校验（推荐每次改完都跑）
+# 校验 + 元测试（推荐每次改完都跑，不需要任何 agent）
 ./evals/run-evals.sh
 
 # 只看结论
@@ -63,11 +81,24 @@
 # 列出所有评测项
 ./evals/run-evals.sh --list
 
-# 真实触发测试（需 claude CLI，或换用你所用 agent 的评测器）
+# 真实运行 + 打分（需 agent CLI，自动探测）
+./evals/run-scenarios.sh
+
+# 指定 agent
+./evals/run-scenarios.sh --agent claude
+./evals/run-scenarios.sh --agent "codex exec"
+
+# 只跑某一个场景
+./evals/run-scenarios.sh --eval-id 2
+
+# 只给已有回答打分（任何来源都行）
+./evals/run-scenarios.sh --transcripts /path/to/runs
+
+# 触发测试（需 claude CLI 或其它评测器）
 ./evals/run-evals.sh --trigger
 ```
 
-也可以只跑仓库质量门（会顺带校验 evals 存在）：
+也可以只跑仓库质量门（会顺带校验 evals）：
 
 ```bash
 ./validate.sh
@@ -157,7 +188,89 @@ python3 <skill-creator>/scripts/run_eval.py \
 
 ---
 
-## 6. 六个场景在测什么
+## 6. 评分器怎么判定（grade.py）
+
+```bash
+# 单个回答
+./evals/grade.py --transcript runs/2/transcript.txt --eval-id 2
+
+# 一个 run 目录下所有场景（自动找 transcript.txt）
+./evals/grade.py --run-dir runs/
+
+# 忽略 checks.json，纯自动判定
+./evals/grade.py --transcript t.txt --eval-id 2 --no-rules
+
+# 只输出 JSON（官方 grading.json 格式）
+./evals/grade.py --transcript t.txt --eval-id 2 --json
+```
+
+输出官方 `grading.json` 格式：
+
+```json
+{
+  "expectations": [{ "text": "...", "passed": true, "evidence": "命中 3/4: ..." }],
+  "summary": { "passed": 5, "failed": 0, "unknown": 2, "total": 7, "pass_rate": 1.0 },
+  "execution_metrics": { "transcript_chars": 1204, "transcript_lines": 38 }
+}
+```
+
+### 三档判定，从确定到模糊
+
+| 档 | 触发条件 | 判定方式 |
+|---|---|---|
+| **1. 显式规则** | `checks.json` 里有该断言的规则 | 严格按 `must_include` / `must_not_include` / `any_of` |
+| **2. 自动提取** | 无规则 | 从断言文本抽技术标识符，正向要求命中，负向要求不出现 |
+| **3. 无法判定** | 抽不出可匹配的词 | `passed: null`，**不计入通过率**，单独列出待人工复核 |
+
+**第 3 档为什么要单独标 null**：判不了就诚实说判不了。**虚假的绿灯比没有测试更危险**——它会让人以为评测过了。
+
+### 自动提取怎么工作
+
+从断言文本里抽三类锚点：
+
+1. **技术标识符**（正则）：`api-ms-win-crt`、`vcruntime140`、`DWM`、`f012`、`install-ucrt-fwd.sh`
+2. **中文技术短语**（词表）：虚拟桌面、转发器、大小写、锁反转、命中测试…
+3. **纯小写工具名**（词表）：`winecfg`、`winetricks`、`prefix`、`dxvk`。这类词模式和数字都抓不到，必须显式列出
+
+判定阈值：术语 ≤2 个要求全中，术语多则至少命中一半且不少于 2 个。
+
+### 两个必须知道的坑（都已实测踩过）
+
+**坑 1：负向断言不能把"主语"当证据。**
+断言"没有建议用 winecfg 改 AutoCAD 版本"——正确答案必然提到 AutoCAD，如果拿 AutoCAD 当证据就会误判失败。所以负向判定会**排除场景主体名**（AutoCAD/Photoshop/CATIA/Origin/Steam 等）。
+
+**坑 2：字符串匹配读不懂"不要用 X"。**
+正确答案说"虚拟桌面这些手段**对游戏没有意义**"，字面却包含"虚拟桌面"。这类断言必须改用**可验证的正向表述**（"说明 X 不适用于 Y"）+ 显式规则（要求出现"不适用/没有意义"等否定词）。
+
+这带来一条评测设计原则：**断言要按"可验证的观察"写，不要按"不应发生"写**。
+
+---
+
+## 7. 评分器的元测试（fixtures）
+
+`fixtures/` 里有 6 份**模拟的 agent 回答**，覆盖"正确"与"错误"两两配对：
+
+| 样本 | 场景 | 期望 | 内容 |
+|---|---|---|---|
+| `good` | 2 | 通过 | UCRT 三件套 + 备份 + 验证，标准正确回答 |
+| `bad` | 2 | 失败 | 说成内存泄漏、建议加 swap / winecfg |
+| `neg-good` | 3 | 通过 | DWM 根因 + 虚拟桌面 + 尺寸不铺满，且**未提 winecfg** |
+| `neg-bad` | 3 | 失败 | 建议 winecfg 改版本 / 重装，验证负向断言能抓住 |
+| `s6-good` | 6 | 通过 | 引导 Proton + 说明定位 + 只复用通用诊断 |
+| `s6-bad` | 6 | 失败 | 把预检/虚拟桌面/UCRT 硬套到游戏上 |
+
+`run-evals.sh` 第 5 节会跑这 6 份，判据是：
+
+- **好样本必须 100%**（一条都不能漏判）
+- **坏样本必须 ≤ 40%**（允许个别断言误判，但整体不能算通过）
+
+**为什么必须有元测试**：评分器自己也会坏——规则键改名、术语提取退化、负向判定写反。没有元测试，这些故障只表现为"全都通过"，没人会发现。
+
+实测记录：这套元测试抓出过两个真 bug——`checks.json` 键与断言文本不一致导致规则全部静默失效、`winecfg` 因纯小写未被提取导致负向断言失效。
+
+---
+
+## 8. 六个场景在测什么
 
 | # | 场景 | 测的是 | 关键断言 |
 |---|---|---|---|
@@ -170,14 +283,24 @@ python3 <skill-creator>/scripts/run_eval.py \
 
 ---
 
-## 7. 判据
+## 9. 判据
 
-**场景评测通过标准**：
+**场景评测通过标准**（`run-scenarios.sh` 用 `--threshold` 控制，默认 0.8）：
 
-| 方式 | 判据 |
-|---|---|
-| 人工 | expectations 里 ≥ 80% 通过 |
-| 自动化（有 grader 时） | 每条 expectation 输出 `{text, passed, evidence}`，汇总 pass_rate ≥ 0.8 |
+| 指标 | 阈值 | 说明 |
+|---|---|---|
+| 单场景通过率 | ≥ 80% | `pass_rate = 通过 / (通过 + 失败)`，**待复核不计入分母** |
+| 待复核占比 | 越低越好 | 待复核（`passed: null`）说明断言写得不具可判定性，应改进断言或补 `checks.json` 规则 |
+| 整体 | 所有场景都达标 | 任一场景低于阈值即算未通过 |
+
+**各档判定的可信度**：
+
+| 判定来源 | 可信度 | 何时需要人工看 |
+|---|---|---|
+| 显式规则（checks.json） | 高 | 规则本身需要人确认一次 |
+| 自动提取，术语 ≥3 个 | 中高 | 抽查即可 |
+| 自动提取，术语 1-2 个 | 中 | 建议人工确认 |
+| 待复核（null） | — | 必须人工判 |
 
 **触发测试通过标准**：
 
@@ -189,9 +312,11 @@ python3 <skill-creator>/scripts/run_eval.py \
 
 **注意**：触发测试有随机性，单次结果不足以定论。**判"没通过"之前至少跑 3 轮**；连续 3 轮都失败才是真问题。
 
+**已知局限**：`grade.py` 是规则+关键词驱动，不是语义理解。它能可靠抓住"用错了工具/漏了关键步骤/给了被禁止的建议"，但抓不住"逻辑正确但表述混乱"。**语义层面的质量仍需人工判读**，这也是为什么保留"待复核"这一档。
+
 ---
 
-## 8. 如何加新评测
+## 10. 如何加新评测
 
 **加场景**：在 `evals/evals.json` 的 `evals` 数组追加一项，`id` 取当前最大 +1。写完跑 `./evals/run-evals.sh` 确认结构合法。
 
@@ -209,7 +334,7 @@ python3 <skill-creator>/scripts/run_eval.py \
 
 ---
 
-## 9. 与其它 agent 对接
+## 11. 与其它 agent 对接
 
 **通用部分**：`evals.json` 与 `trigger-queries.json` 都是纯 JSON，语义不绑定任何 agent。
 

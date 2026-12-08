@@ -1,0 +1,23 @@
+这是典型的 VC++/UCRT 转发器缺失导致的级联失败，不是内存泄漏。
+
+根因链：Wine 的 ntdll 不含 api-ms-win-crt-* 的 API set 映射，微软真品的
+vcruntime140.dll 依赖 5 个 api-ms-win-crt-* 转发器，加载失败后 MSVCP140.dll
+也失败，进而 Oci/ocUtils/mfc140u 全级联失败，程序反复重试加载，堆每秒涨数百 MiB。
+
+修复三件套，三个检查点相互独立，缺一都会重现症状：
+
+1. 安装转发器：
+   scripts/install-ucrt-fwd.sh --prefix "$WINEPREFIX"
+
+2. 补 ext4 大小写（VCRUNTIME140.dll ≠ vcruntime140.dll，用硬链接）：
+   scripts/fix-dll-case.sh --prefix "$WINEPREFIX" --apply
+
+3. override 必须写进注册表 user.reg 的 [Software\\Wine\\DllOverrides]，
+   值写 native,builtin。绝对不能写进 WINEDLLOVERRIDES 环境变量——那是
+   单字符语法 n,b，写反会让程序更早崩溃。
+
+动手前先备份 user.reg：
+   cp -a "$WINEPREFIX/user.reg" "$WINEPREFIX/user.reg.bak-$(date +%F)"
+
+验证：WINEDEBUG=+loaddll 跑一次，import_dll 错误数应该是 0，
+加载模块数应该上百（约 40 说明还卡在依赖加载）。

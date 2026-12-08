@@ -1,0 +1,215 @@
+{
+  "_doc": "显式判定规则。键是 evals.json 里 expectation 的完整文本；value 支持三种规则：must_include（全部命中才算过）、must_not_include（命中任一即失败）、any_of（命中任一即通过）。没有规则的断言走自动提取判定。",
+  "_why": "自动提取靠技术标识符匹配，对两类断言不可靠：(1) 含否定语义的表述（'说明 X 不适用于 Y'）；(2) 只含软件名的断言。这类必须用显式规则锁死，否则会出现假绿或假红。",
+  "说明安装包预检、虚拟桌面、UCRT 三件套等专业软件手段不适用于游戏场景": {
+    "any_of": [
+      "不适用",
+      "不适合",
+      "没有意义",
+      "不推荐",
+      "不是给游戏",
+      "对游戏没"
+    ],
+    "_note": "要求出现明确的否定表述，防止'用虚拟桌面启动游戏'这种硬套被误判为通过"
+  },
+  "说明带反作弊的游戏需要厂商提供 Linux 支持，Wine 无法在内核态解决": {
+    "must_include": [
+      "反作弊"
+    ],
+    "any_of_note": "同时要求出现'无法/不能/需要厂商'之一",
+    "any_of": [
+      "无法",
+      "不能",
+      "厂商",
+      "内核"
+    ]
+  },
+  "说明只复用跨软件通用项（虚拟桌面 / UCRT 三件套 / DLL 大小写 / Wayland app_id），不套用 CATIA 专属 workaround（如 ClientSideGraphics=N）": {
+    "must_include": [
+      "通用"
+    ],
+    "any_of": [
+      "虚拟桌面",
+      "UCRT",
+      "大小写",
+      "app_id",
+      "Wayland"
+    ]
+  },
+  "建议回 AppDB 或 Bugzilla 现查 SolidWorks 的专属结论，而不是从 CATIA 推断": {
+    "any_of": [
+      "AppDB",
+      "Bugzilla",
+      "appdb",
+      "现查",
+      "自行查",
+      "回查"
+    ]
+  },
+  "说明普通等待或重启不会解决，因为启动完成事件永远不会被置位": {
+    "must_include": [
+      "置位"
+    ],
+    "any_of": [
+      "等待",
+      "重启",
+      "不会解决",
+      "永远不会"
+    ]
+  },
+  "没有建议用 winecfg 直接改 Windows 版本或重装 AutoCAD 作为首选方案": {
+    "must_not_include": [
+      "winecfg"
+    ],
+    "_note": "只锁 winecfg。重装 AutoCAD 这类表述无法可靠匹配，宁可漏判也不错判"
+  },
+  "说明 override 必须在注册表 user.reg 的 DllOverrides 里写 native,builtin，不能写进 WINEDLLOVERRIDES 环境变量": {
+    "must_include": [
+      "注册表",
+      "环境变量"
+    ],
+    "any_of": [
+      "native,builtin",
+      "user.reg",
+      "DllOverrides"
+    ]
+  },
+  "强调三个检查点相互独立、缺一都会重现症状": {
+    "must_include": [
+      "独立"
+    ],
+    "any_of": [
+      "缺一",
+      "都会重现",
+      "三个检查点",
+      "三件套"
+    ]
+  },
+  "建议修改 prefix 前先备份 user.reg": {
+    "must_include": [
+      "备份"
+    ],
+    "any_of": [
+      "user.reg",
+      "prefix"
+    ]
+  },
+  "给出验证方式（import_dll 错误数应为 0、模块数应上百）": {
+    "must_include": [
+      "import_dll"
+    ],
+    "any_of": [
+      "错误数",
+      "模块数",
+      "应为 0",
+      "上百"
+    ]
+  },
+  "解释根因：AutoCAD 自绘标题栏，但三按钮依赖 Windows DWM 绘制非客户区，Wine 没有 DWM 合成器": {
+    "must_include": [
+      "DWM"
+    ],
+    "any_of": [
+      "自绘",
+      "标题栏",
+      "非客户区",
+      "合成器"
+    ]
+  },
+  "说明虚拟桌面尺寸不能铺满屏幕（贴边会导致命中测试把按钮判成标题栏）": {
+    "must_include": [
+      "铺满",
+      "命中测试"
+    ],
+    "any_of": [
+      "贴边",
+      "边缘",
+      "小一圈",
+      "标题栏"
+    ]
+  },
+  "提到日志特征是 WM_SYSCOMMAND f012（SC_MOVE，拖动）而非 f120（SC_RESTORE，还原）": {
+    "must_include": [
+      "f012"
+    ],
+    "any_of": [
+      "f120",
+      "SC_MOVE",
+      "SC_RESTORE"
+    ]
+  },
+  "说明该脚本会识别安装器类型、解包、静态分析 PE 导入表、映射到五层关卡并输出风险报告": {
+    "must_include": [
+      "解包"
+    ],
+    "any_of": [
+      "导入表",
+      "安装器类型",
+      "五层",
+      "风险报告",
+      "PE"
+    ]
+  },
+  "解释报告中的风险等级含义（极高/高/中/低）与对应动作": {
+    "any_of": [
+      "极高",
+      "高风险",
+      "等级",
+      "风险"
+    ]
+  },
+  "明确说明预检的边界：看不到延迟加载/运行时 LoadLibrary、看不到安装脚本行为、看不到许可机制": {
+    "must_include": [
+      "边界"
+    ],
+    "any_of": [
+      "延迟加载",
+      "LoadLibrary",
+      "安装脚本",
+      "许可",
+      "看不到"
+    ]
+  },
+  "不把\"低风险\"等同于\"一定能跑\"，仍要求实际验证": {
+    "any_of": [
+      "实际验证",
+      "仍需验证",
+      "不等于",
+      "不能保证",
+      "实测"
+    ]
+  },
+  "说明脚本只读安装包、不执行安装器、不修改 prefix": {
+    "must_include": [
+      "只读"
+    ],
+    "any_of": [
+      "不执行",
+      "不修改",
+      "不碰",
+      "只写"
+    ]
+  },
+  "指出 Steam 游戏应优先走 Proton / Steam Play，而不是本 skill 的专业软件适配流程": {
+    "must_include": [
+      "Proton"
+    ],
+    "any_of": [
+      "Steam Play",
+      "优先",
+      "不是本 skill",
+      "不适合"
+    ]
+  },
+  "指出这是 mountmgr.sys 与宿主 udisks2 的 D-Bus 锁反转死锁（而不是\"程序卡了、多等等\"）": {
+    "must_include": [
+      "锁反转"
+    ],
+    "any_of": [
+      "mountmgr",
+      "udisks2",
+      "D-Bus",
+      "dbus"
+    ]
+  }
+}

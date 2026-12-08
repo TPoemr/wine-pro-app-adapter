@@ -1,0 +1,2 @@
+AutoCAD 窗口没有最小化关闭按钮，建议用 winecfg 把 Windows 版本改成 Windows 10，
+或者直接重装 AutoCAD 试试。

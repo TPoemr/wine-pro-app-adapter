@@ -1,0 +1,8 @@
+Steam 游戏应该优先走 Proton / Steam Play，这条路径由 Valve 和社区专门为游戏优化，
+包括 DXVK、VKD3D、fsync 等。本 skill 的定位是 CAD/CAE/科学计算/创意类专业软件
+（AutoCAD、Photoshop、CATIA、Origin 这类），不是游戏，也不适合套用专业软件的
+适配流程——安装包预检、虚拟桌面这些手段对游戏没有意义。
+
+如果你想排查 Wine 层面的问题，可以复用通用诊断手段：WINEDEBUG 日志、
+DLL 加载分析、线程快照。但注意带反作弊的游戏（EAC/BattlEye）需要厂商提供
+Linux 支持，Wine 无法解决内核态反作弊。

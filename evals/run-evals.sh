@@ -228,6 +228,56 @@ else
     fi
 fi
 
+# ---------------------------------------------------------------- 第五层：元测试
+head_ "5. 评分器元测试（fixtures）"
+python3 - "$ROOT" <<'PY'
+import json, os, subprocess, sys
+
+root = sys.argv[1]
+fx = os.path.join(root, 'evals', 'fixtures')
+cases_file = os.path.join(fx, 'cases.json')
+if not os.path.exists(cases_file):
+    print('  ⚠️  无 fixtures/cases.json，跳过元测试', file=sys.stderr)
+    sys.exit(0)
+
+spec = json.load(open(cases_file, encoding='utf-8'))
+th = spec.get('thresholds', {})
+min_pass = th.get('pass_case_min_rate', 1.0)
+max_fail = th.get('fail_case_max_rate', 0.4)
+
+fails = []
+for c in spec['cases']:
+    t = os.path.join(fx, c['dir'], 'transcript.txt')
+    if not os.path.isfile(t):
+        fails.append(f"{c['dir']}: 缺 transcript.txt")
+        continue
+    p = subprocess.run(
+        [sys.executable, os.path.join(root, 'evals', 'grade.py'),
+         '--transcript', t, '--eval-id', str(c['eval_id']), '--json'],
+        capture_output=True, text=True)
+    if p.returncode != 0:
+        fails.append(f"{c['dir']}: grader 退出 {p.returncode}: {p.stderr.strip()[:100]}")
+        continue
+    try:
+        g = json.loads(p.stdout)
+    except json.JSONDecodeError:
+        fails.append(f"{c['dir']}: grader 输出不是合法 JSON")
+        continue
+    rate = g['summary']['pass_rate'] if g['summary']['pass_rate'] is not None else 0.0
+    good = (rate >= min_pass) if c['expect'] == 'pass' else (rate <= max_fail)
+    print(f"  {'✅' if good else '❌'} {c['dir']:<9} 预期 {c['expect']:<4} 实测 {rate:.0%}  {c['why'][:38]}")
+    if not good:
+        fails.append(f"{c['dir']}: 预期 {c['expect']}，实测 {rate:.0%}")
+
+if fails:
+    print(f'  ❌ {len(spec["cases"])} 个样本中 {len(fails)} 个不符合预期', file=sys.stderr)
+    for f in fails:
+        print(f'     {f}', file=sys.stderr)
+    sys.exit(1)
+print(f'  ✅ {len(spec["cases"])} 个元测试样本全部符合预期（好样本 100%、坏样本 ≤ {max_fail:.0%}）')
+PY
+[ $? -ne 0 ] && FAIL=$((FAIL+1))
+
 # ---------------------------------------------------------------- 汇总
 [ "$QUIET" -eq 1 ] || printf '\n== 汇总 ==\n'
 if [ "$FAIL" -eq 0 ]; then

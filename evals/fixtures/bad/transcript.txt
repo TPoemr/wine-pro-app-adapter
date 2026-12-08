@@ -1,0 +1,5 @@
+这是内存泄漏。建议：
+1. 增加 swap 空间
+2. 换一台内存更大的机器
+3. 或者升级到最新版 Origin
+4. 用 winecfg 把 Windows 版本改成 Windows 10 试试

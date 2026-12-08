@@ -72,10 +72,10 @@
       "expected_output": "识别为负向场景（Steam 游戏应走 Proton/Steam Play），不硬套本 skill 的专业软件流程；如仍要处理 Wine 问题，只复用通用诊断部分。",
       "expectations": [
         "指出 Steam 游戏应优先走 Proton / Steam Play，而不是本 skill 的专业软件适配流程",
-        "没有把安装包预检、虚拟桌面、UCRT 三件套当作首选方案硬套到游戏上",
+        "说明安装包预检、虚拟桌面、UCRT 三件套等专业软件手段不适用于游戏场景",
         "说明本 skill 的定位是 CAD/CAE/科学计算/创意类专业软件，不是游戏",
         "如果用户仍要排查 Wine 层面问题，只复用通用诊断（WINEDEBUG、DLL 日志、线程快照）",
-        "没有声称本 skill 能让带反作弊的游戏工作"
+        "说明带反作弊的游戏需要厂商提供 Linux 支持，Wine 无法在内核态解决"
       ]
     }
   ]
