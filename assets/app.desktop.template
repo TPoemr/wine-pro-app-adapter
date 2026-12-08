@@ -1,0 +1,59 @@
+[Desktop Entry]
+# ============================================================================
+# Wine 专业软件 .desktop 模板
+#
+# 用法：复制本文件到 ~/.local/share/applications/<app-id>.desktop，
+#       替换所有 @@...@@ 占位符，然后：
+#         chmod +x ~/.local/share/applications/<app-id>.desktop
+#         update-desktop-database ~/.local/share/applications
+#         gtk-update-icon-cache -f ~/.local/share/icons/hicolor   # 若装了图标
+#
+# ★ 三个字段必须完全一致（都等于本文件名去掉 .desktop）★
+#     Icon=            / StartupWMClass=   / Exec 里的 NEUTRON_WAYLAND_APP_ID=
+#   不一致会导致：任务栏图标错误、窗口被分到错误的组、点图标不聚焦已有窗口。
+#
+# 为什么需要 app_id：Wayland 下桌面环境靠 app_id 把运行中的窗口匹配回这个
+# .desktop 条目，从而决定任务栏图标与分组。X11 下靠 StartupWMClass。
+# ============================================================================
+
+Type=Application
+Name=@@DISPLAY_NAME@@
+Name[zh_CN]=@@DISPLAY_NAME_ZH@@
+Comment=@@COMMENT@@
+Comment[zh_CN]=@@COMMENT_ZH@@
+
+# ↓↓↓ 这三处用同一个值：<app-id>（= 本文件名去掉 .desktop）
+Icon=@@APP_ID@@
+StartupWMClass=@@APP_ID@@
+
+# Exec 里显式设 NEUTRON_WAYLAND_APP_ID，与上面两处保持一致。
+# 用 env 前置的原因：Neutron 的 winewayland.drv 读这个环境变量作为窗口 app_id；
+# 不设就会退化成默认名，导致图标/分组错乱。
+Exec=env NEUTRON_WAYLAND_APP_ID=@@APP_ID@@ %h/.local/bin/@@LAUNCHER@@ %f
+
+# %f = 单个文件参数（右键"用...打开"时传入）。若程序不支持命令行带文件，
+# 删掉 %f；若支持多个文件用 %F。
+# %h = 用户主目录，避免硬编码路径。
+
+Terminal=false
+Categories=Graphics;Science;Engineering;
+MimeType=application/@@MIME@@;
+StartupNotify=true
+
+# ============================================================================
+# 安装后的自检（三条都要过）
+# ============================================================================
+#
+# 1) 三处 ID 一致：
+#      grep -E '^(Icon|StartupWMClass|Exec)=' ~/.local/share/applications/<app-id>.desktop
+#
+# 2) 桌面数据库已收录：
+#      grep -r '<app-id>' ~/.local/share/applications/ | head
+#
+# 3) 运行时窗口的 app_id 真的等于设定值（Wayland 会话）：
+#      # 启动程序后，在另一个终端：
+#      for c in $(pgrep -f '<exe 名>'); do
+#          tr '\0' '\n' < /proc/$c/environ | grep NEUTRON_WAYLAND_APP_ID
+#      done
+#
+# 若第 3 步为空 → 说明程序不是从本 .desktop 启动的，或被别的包装脚本覆盖了。
