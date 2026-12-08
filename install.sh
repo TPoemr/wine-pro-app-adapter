@@ -66,8 +66,11 @@ copy_skill() {
     cp -r "$SRC_DIR/references" "$dest/" || return 1
     cp -r "$SRC_DIR/scripts" "$dest/" || return 1
     [ -d "$SRC_DIR/assets" ] && cp -r "$SRC_DIR/assets" "$dest/"
+    # 开发/验证资产：让安装后也能自查与跑评测
+    [ -d "$SRC_DIR/evals" ] && cp -r "$SRC_DIR/evals" "$dest/"
+    [ -f "$SRC_DIR/validate.sh" ] && cp "$SRC_DIR/validate.sh" "$dest/"
     # 脚本要可执行
-    chmod +x "$dest"/scripts/*.sh 2>/dev/null || true
+    chmod +x "$dest"/scripts/*.sh "$dest"/evals/*.sh "$dest"/validate.sh 2>/dev/null || true
     return 0
 }
 

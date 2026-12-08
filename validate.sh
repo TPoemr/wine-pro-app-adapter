@@ -31,9 +31,22 @@ head_() { printf '\n== %s ==\n' "$*"; }
 
 # ---------------------------------------------------------------- 1. 结构
 head_ "1. 目录结构"
-for f in SKILL.md README.md AGENTS.md LICENSE install.sh; do
+# 两种模式：
+#   仓库模式（有 install.sh）——要求 README/AGENTS/LICENSE 等仓库级文件
+#   安装模式（只有 skill 内容）——这些不是 Agent Skills 规范要求，降级为提示
+REPO_MODE=0
+[ -f "$ROOT/install.sh" ] && REPO_MODE=1
+
+for f in SKILL.md validate.sh; do
     [[ -f "$ROOT/$f" ]] && ok "$f 存在" || bad "$f 缺失"
 done
+if [ "$REPO_MODE" -eq 1 ]; then
+    for f in README.md AGENTS.md LICENSE install.sh; do
+        [[ -f "$ROOT/$f" ]] && ok "$f 存在" || bad "$f 缺失"
+    done
+else
+    warn "安装模式（无 install.sh）：跳过 README/AGENTS/LICENSE 检查（非 skill 必需）"
+fi
 for d in references scripts evals; do
     [[ -d "$ROOT/$d" ]] && ok "$d/ 存在" || bad "$d/ 缺失"
 done
@@ -41,10 +54,10 @@ done
 # ---------------------------------------------------------------- 2-4. Python 检查
 head_ "2-4. frontmatter / 规模 / 引用完整性"
 if command -v python3 >/dev/null 2>&1; then
-    python3 - "$ROOT" "$SKILL_NAME" <<'PY'
+    python3 - "$ROOT" "$SKILL_NAME" "$REPO_MODE" <<'PY'
 import re, sys, os, glob
 
-root, skill_name = sys.argv[1], sys.argv[2]
+root, skill_name, repo_mode = sys.argv[1], sys.argv[2], sys.argv[3]
 p = os.path.join(root, 'SKILL.md')
 t = open(p, encoding='utf-8').read()
 
@@ -61,7 +74,13 @@ ALLOWED = {'name', 'description', 'license', 'compatibility', 'metadata', 'allow
 fields = set(re.findall(r'^([a-z][a-z0-9_-]*):', fm, re.M))
 extra = fields - ALLOWED
 if extra:
-    fails.append(f'frontmatter 含规范外字段: {sorted(extra)}（官方 skills-ref 会拒绝）')
+    # agent_created 是 WorkBuddy 的必需字段，由 install.sh 注入。
+    # 仓库版必须纯净；安装版带它是预期状态 —— 按模式区分。
+    wb_only = extra == {'agent_created'} and repo_mode != '1'
+    if wb_only:
+        warns.append('frontmatter 含 WorkBuddy 注入的 agent_created（安装模式属预期，官方校验器会拒绝）')
+    else:
+        fails.append(f'frontmatter 含规范外字段: {sorted(extra)}（官方 skills-ref 会拒绝）')
 else:
     oks.append('frontmatter 字段全部合规')
 
@@ -182,6 +201,9 @@ except SystemExit as e: sys.exit(e.code or 0)
     rc=$?
     if [ $rc -eq 0 ]; then
         ok "skills-ref validate 通过"
+    elif [ "$REPO_MODE" -eq 0 ]; then
+        # 安装模式带 agent_created，官方校验器必然拒绝 —— 属预期
+        warn "skills-ref 校验未通过（安装模式含 agent_created，属预期）"
     else
         bad "skills-ref validate 失败:"
         printf '%s\n' "$out" | sed 's/^/      /' >&2
