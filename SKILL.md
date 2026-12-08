@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.0.0"
+  version: "2.1.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -14,9 +14,9 @@ metadata:
 
 ## 概述
 
-专业 Windows 软件（AutoCAD、Photoshop、CATIA、Origin 等）没有 Linux 原生版，厂商也不为 Wine 做适配。它们的适配路径高度同构：**用 Wine 跑 Windows 版，再逐层补上 Wine 缺失的 Windows 语义**。
+专业 Windows 软件（AutoCAD、Photoshop、CATIA、Origin 等）没有 Linux 原生版，厂商也不适配 Wine。路径高度同构：**用 Wine 跑 Windows 版，再逐层补上 Wine 缺失的 Windows 语义**。
 
-本 skill 把这条路拆成五层关卡，并提供配套的可执行脚本与厂商专项知识。核心判断：**90% 的功夫不在"让程序启动"，而在补齐 DLL 转发、DWM 窗口语义、D-Bus 交互这些 Windows 隐式依赖。**
+本 skill 拆成五层关卡，配套可执行脚本与厂商专项知识。核心判断：**90% 的功夫不在启动，而在补齐 DLL 转发、DWM 窗口语义、D-Bus 交互。**
 
 ## 五层适配关卡
 
@@ -24,22 +24,31 @@ metadata:
 
 | 层 | 补什么 | 典型症状 | 详见（精确到章节） |
 |---|---|---|---|
-| 1 · prefix 与运行库 | 独立 prefix、VC++/UCRT 转发器、DLL override | OOM 内存暴涨、DLL 缺失、启动即退 | `methodology.md` §2（prefix）、§3（winetricks）、§4（override 语法）、§4.5（UCRT 转发器） |
-| 2 · 图形栈 | EGL/Mesa 驱动选择、渲染后端 | 黑屏、花屏、3D 不可用 | `methodology.md` §5；`diagnostics.md` §2（错误码） |
-| 3 · 窗口与 DWM | 虚拟桌面、三按钮命中 | 无最小化/最大化/关闭、还原要点很多次 | `diagnostics.md` §13（窗口诊断）；`vendor-*.md` §5 |
-| 4 · 会话与输入 | Wayland app_id、locale | 界面英文、任务栏图标分裂 | `diagnostics.md` §10（locale）；`methodology.md` §5 |
-| 5 · 稳定性兜底 | D-Bus 死锁规避、内存上限 | 永远卡在"正在初始化"、拖垮桌面 | `diagnostics.md` §11（D-Bus）、§12（重建 prefix） |
+| 1 · prefix 与运行库 | 独立 prefix、VC++/UCRT 转发器、DLL override | OOM 内存暴涨、DLL 缺失、启动即退 | `methodology` §2/§3/§4/§4.5 |
+| 2 · 图形栈 | EGL/Mesa 驱动选择、渲染后端 | 黑屏、花屏、3D 不可用 | `methodology` §5；`diagnostics` §2 |
+| 3 · 窗口与 DWM | 虚拟桌面、三按钮命中 | 无最小化/最大化/关闭、还原要点很多次 | `diagnostics` §13；`vendor-*` §5 |
+| 4 · 会话与输入 | Wayland app_id、locale | 界面英文、任务栏图标分裂 | `diagnostics` §10；`methodology` §5 |
+| 5 · 稳定性兜底 | D-Bus 死锁规避、内存上限 | 永远卡在"正在初始化"、拖垮桌面 | `diagnostics` §11/§12 |
 
 ## 工作流
 
-### 阶段 0：先查再动手（不要跳过）
+### 阶段 0：先解剖，再查，再动手
 
-**动手实验之前先查资料。** 本项目多个关键修复直接来自 Wine 官方 bug tracker，winetricks 的实现就是完整答案。
+**第 0 步：解剖安装包。** 失败原因大多写在 PE 导入表里，装之前看一眼能避开大部分瞎试：
+
+```bash
+scripts/analyze-installer.sh --file <安装包> --out report.md
+```
+
+输出：哪一层会出问题、该预装什么、建议安装顺序。解读见 `references/preflight.md`。
+
+**第 1 步：查资料。** 本项目多个关键修复直接来自 Wine 官方 bug tracker，winetricks 的实现就是完整答案。
 
 1. **查 AppDB**：https://appdb.winehq.org 搜软件名，看版本评级（Platinum/Gold/Silver/Bronze/Garbage）、维护者、他人 workaround。
 2. **查厂商专项文档**：`references/vendor-autodesk.md`、`vendor-adobe.md`、`vendor-dassault.md`、`vendor-originlab.md`。这四份已含官方立场、评级现状、已知 workaround、典型 bug。
-3. **查 Wine Bug Tracker**：https://bugs.winehq.org 搜软件名。
-4. **判断可行性**：官方明确不支持时（如 Autodesk 官方声明 Wine 不在支持范围），仍可尝试，但要告知用户无稳定性保证。
+3. **查版本矩阵**：`references/compatibility.md` 看该版本是否有已知回归。
+4. **查 Wine Bug Tracker**：https://bugs.winehq.org 搜软件名。
+5. **判断可行性**：官方明确不支持时（如 Autodesk 官方声明 Wine 不在支持范围），仍可尝试，但要告知用户无稳定性保证。
 
 **厂商文档未覆盖目标产品时**（如同属达索的 SolidWorks）：四份 vendor 文档只覆盖 AutoCAD、Photoshop、CATIA、Origin。遇其它产品**只复用跨软件通用项**（虚拟桌面、UCRT 三件套、DLL 大小写、Wayland app_id、wine-nobus、内存上限）；**产品专属 workaround 不可套用**（如 CATIA 的 `ClientSideGraphics=N`）；专属结论必须回 AppDB / Bugzilla 现查。
 
@@ -76,6 +85,7 @@ sudo dnf install wine winetricks cabextract curl
 - `curl`：下载微软 vc_redist 用
 - `python3`：多个脚本解析注册表/日志用（通常自带）
 - `unshare` / `systemd-run`：`wine-nobus.sh` 和内存上限用（util-linux / systemd 自带）
+- **预检解包（可选）**：`msitools`、`innoextract`、`p7zip-full`。缺了 `analyze-installer.sh` 会降级
 - `vulkaninfo` / `glxinfo`：诊断图形栈，可选（`vulkan-tools mesa-utils`）
 
 **权限边界**：本 skill 的脚本都**不需要 root**。唯一例外是改 `/etc/security/limits.conf`（CATIA 句柄上限），应只对运行该软件的用户生效，不要用 `* -` 影响全局。
@@ -122,17 +132,17 @@ export WINEDLLOVERRIDES="mscoree=n,mshtml=b"
 "vcruntime140"="native,builtin"
 ```
 
-把 `native,builtin` 写进环境变量，或把 `n,b` 写进注册表，都会导致异常行为。
+两套语法写反都会导致异常行为。
 
 **虚拟桌面（自绘标题栏软件的必备解法）**：
 
-AutoCAD、Origin 这类软件自己画标题栏，但最小化/最大化/关闭三按钮依赖 Windows DWM 绘制非客户区。Wine 没有 DWM 合成器，所以画不出来。用 Wine 虚拟桌面让 Wine 自己扮演窗口管理器：
+AutoCAD、Origin 自绘标题栏，但三按钮依赖 Windows DWM 绘制非客户区，Wine 没有 DWM。用虚拟桌面让 Wine 扮演窗口管理器：
 
 ```bash
 wine explorer /desktop=AppName,1792x1120 app.exe
 ```
 
-**尺寸不要铺满屏幕**。设为 1920x1200 在 2560x1600 屏幕上右边缘贴边时，鼠标落到 Wine 坐标 x=1919 会被命中测试判成标题栏，日志出现 `WM_SYSCOMMAND f012`（SC_MOVE+HTCAPTION，只是拖动）而非 `WM_SYSCOMMAND f120`（SC_RESTORE），要点很多次才碰上一次。比屏幕小一圈（1792x1120 或 1600x1000）即可一次命中。
+**不要铺满屏幕**：贴边时鼠标落到边缘坐标会被命中测试判成标题栏，日志出现 `WM_SYSCOMMAND f012`（SC_MOVE，拖动）而非 `f120`（SC_RESTORE），表现为"还原要点很多次"。比屏幕小一圈（1792x1120 或 1600x1000）即可。
 
 **Wayland 任务栏图标**：三处必须一致（都等于 .desktop 文件名）：
 
@@ -190,6 +200,7 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 
 | 脚本 | 用途 | 关键参数 |
 |---|---|---|
+| `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告 | `--file` `--out` `--keep` |
 | `wine-env-probe.sh` | 环境探测与就绪检查 | `--prefix` `--exe` |
 | `install-ucrt-fwd.sh` | 装 UCRT API-set 转发器 | `--prefix` `--dry-run` |
 | `fix-dll-case.sh` | 补 DLL 大写名硬链接 | `--prefix` `--apply` `--extra` |
@@ -201,13 +212,14 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 
 注意 `--vdesk` 在两个脚本里格式不同：`diag-window-click.sh` 要 `<名字,WxH>`（如 `MyApp,1792x1120`），`new-app-launcher.sh` 只要 `<WxH>`（如 `1792x1120`）。
 
-诊断脚本的判读规则写在各自脚本的顶部注释和 `references/diagnostics.md` 里。
+诊断脚本的判读规则写在各自脚本顶部注释和 `references/diagnostics.md` 里。
 
 ## 参考文档
 
 | 文件 | 内容 | 何时加载 |
 |---|---|---|
 | `references/methodology.md` | Wine 通用方法论：构建选择、prefix 管理、winetricks、override 语法、图形栈、社区工具、安全边界 | 搭建环境、理解机制时 |
+| `references/preflight.md` | 安装包预检：报告解读、依赖→处置对照、安装器类型、预检边界 | 拿到预检报告后 |
 | `references/diagnostics.md` | 诊断手册：WINEDEBUG、错误码、死锁、崩溃、OOM、脚本静默退出、陈旧 socket、locale、D-Bus、窗口诊断 | 排查具体故障时 |
 | `references/glossary.md` | 术语表：prefix/WINEARCH/WoW64/API set 转发器/DWM/命中测试/app_id/native vs builtin/llvmpipe/D-Bus 锁反转 | 遇到不认识的术语时 |
 | `references/compatibility.md` | 版本矩阵：Wine 版本 × 软件版本 × 评级、已知回归版本、升级 Wine 检查步骤、环境快照 | 选版本、升级 Wine 前 |
@@ -221,7 +233,7 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
 **执行边界**
 1. **先查再动手**。AppDB 和 Wine Bug Tracker 往往已有现成答案，自己试错成本极高。
 2. **官方明确不支持时如实告知**。Autodesk 官方声明 Wine 不在支持范围，能跑起来不等于有稳定性保证。
-3. **沙箱不是桌面**。AI 在沙箱里可能根本跑不起被测程序，此时在沙箱里得出的结论全部无效，要用宿主机交叉验证。
+3. **沙箱不是桌面**。沙箱里可能跑不起被测程序，此时结论全部无效，要用宿主机交叉验证。
 
 **脚本纪律**
 4. **写 prefix 之前先备份**。`user.reg` 是所有 override 和注册表修改的载体，改坏了没有备份就只能重建 prefix。

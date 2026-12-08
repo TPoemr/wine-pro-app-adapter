@@ -147,6 +147,7 @@ wine-pro-app-adapter/
 ├── install.sh                      # 一键安装到各 agent（自动注入 WorkBuddy 字段）
 ├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验
 ├── references/
+│   ├── preflight.md                # 安装包预检报告解读 + 依赖→处置对照
 │   ├── methodology.md              # Wine 通用方法论（894 行）
 │   ├── diagnostics.md              # 故障诊断手册（1429 行）
 │   ├── glossary.md                 # 术语表
@@ -156,6 +157,7 @@ wine-pro-app-adapter/
 │   ├── vendor-dassault.md          # CATIA 专项（SolidWorks 见文档内说明）
 │   └── vendor-originlab.md         # Origin 完整实战案例（最佳模板 + 回滚章节）
 └── scripts/
+    ├── analyze-installer.sh        # ★ 安装前预检：解包 + 依赖分析 + 风险报告
     ├── wine-env-probe.sh           # 环境探测与就绪检查
     ├── install-ucrt-fwd.sh         # 安装 UCRT API-set 转发器（OOM 根治）
     ├── fix-dll-case.sh             # 补 DLL 大写名硬链接（ext4 大小写坑）
@@ -170,6 +172,7 @@ wine-pro-app-adapter/
 
 | 脚本 | 用途 | 典型用法 |
 |---|---|---|
+| `analyze-installer.sh` | **安装前预检**：识别安装器类型、解包、静态分析 PE 依赖、输出风险报告（哪一层会出问题、该预装什么） | `--file <安装包> --out report.md` |
 | `wine-env-probe.sh` | 探测 wine 二进制、prefix 架构、32 位库、会话类型，输出就绪结论 | `--prefix <path> --exe <path>` |
 | `install-ucrt-fwd.sh` | 从微软官方 vc_redist 提取 API-set 转发器装入 prefix 并写 override | `--prefix <path> [--dry-run]` |
 | `fix-dll-case.sh` | 为小写 DLL 建大写名硬链接（不占空间、内容一致） | `--prefix <path> --apply` |

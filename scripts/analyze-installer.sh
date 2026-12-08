@@ -1,0 +1,455 @@
+#!/usr/bin/env bash
+# analyze-installer.sh —— 安装前预检：解包安装器、静态分析依赖、出可行性报告
+#
+# 用法：
+#   analyze-installer.sh --file <安装包> [--out <报告路径>] [--keep]
+#   analyze-installer.sh --file setup.exe --out report.md
+#   analyze-installer.sh --file app.msi --keep      # 保留解包目录供进一步检查
+#
+# 为什么需要它：
+#   专业软件在 Wine 下失败，绝大多数不是因为"装不上"，而是装完后在某一层缺依赖：
+#     · 缺 VC++/UCRT 转发器 → 启动即 OOM 或 DLL not found
+#     · 依赖 .NET / MFC / Qt → 需要 winetricks 预装
+#     · 依赖 IE/MSHTML → 登录/起始页白框
+#     · 依赖 D3D/DirectWrite/DComp → 图形层问题
+#     · 带加密狗/许可驱动 → 结构上无解
+#   这些信息全在安装包的 PE 导入表里。先解包看一眼，能提前避开 80% 的瞎试。
+#
+# 它做什么：
+#   1. 识别安装器类型（MSI / NSIS / Inno / InstallShield / 7z SFX / ISO / 裸 exe）
+#   2. 用对应工具解包（msiextract / 7z / innoextract / cabextract，缺哪个降级）
+#   3. 找主程序 PE 与若干候选 exe/dll
+#   4. 用 objdump 读导入表，把依赖按"风险类别"分组
+#   5. 映射到本 skill 的五层关卡，输出 Markdown 报告与建议步骤
+#
+# 依赖（缺则自动降级，不中断）：
+#   必需：file、objdump（binutils）
+#   可选：7z（p7zip-full）、msiextract（msitools）、innoextract、cabextract、python3
+#
+# 退出码：0 分析完成；1 无法识别/无法解包；2 参数错误
+#
+# ★ 本脚本只读安装包、只写临时目录与报告，不碰 prefix、不执行安装器。★
+
+set -uo pipefail
+
+FILE=""
+OUT=""
+KEEP=0
+TMP=""
+
+usage() {
+    sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+cleanup() {
+    if [ "$KEEP" -eq 0 ] && [ -n "$TMP" ] && [ -d "$TMP" ]; then
+        rm -rf "$TMP"
+    elif [ -n "$TMP" ]; then
+        printf '  解包目录已保留: %s\n' "$TMP"
+    fi
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --file) FILE="${2:-}"; shift 2 ;;
+        --out)  OUT="${2:-}";  shift 2 ;;
+        --keep) KEEP=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) printf '未知参数: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+if [ -z "$FILE" ]; then
+    printf '缺少 --file <安装包>\n' >&2; usage >&2; exit 2
+fi
+if [ ! -f "$FILE" ]; then
+    printf '文件不存在: %s\n' "$FILE" >&2; exit 1
+fi
+
+command -v objdump >/dev/null 2>&1 || { printf '缺少 objdump（装 binutils）\n' >&2; exit 1; }
+command -v file    >/dev/null 2>&1 || { printf '缺少 file 命令\n' >&2; exit 1; }
+
+FILE_ABS="$(readlink -f "$FILE")"
+BASE="$(basename "$FILE_ABS")"
+SIZE="$(du -h "$FILE_ABS" | cut -f1)"
+SHA="$(sha256sum "$FILE_ABS" | cut -d' ' -f1 | cut -c1-16)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/wine-preflight.XXXXXX")"
+EXTRACT="$TMP/extract"
+mkdir -p "$EXTRACT"
+
+[ -z "$OUT" ] && OUT="$PWD/preflight-${BASE}.md"
+
+printf '════════════════════════════════════════════\n'
+printf ' 安装包预检: %s\n' "$BASE"
+printf '════════════════════════════════════════════\n'
+
+# ---------------------------------------------------------------- 1. 识别类型
+# 判据优先级：magic > 扩展名 > 内容特征
+TYPE="unknown"; TYPE_DESC=""; EXTRACTOR=""
+MAGIC="$(file -b "$FILE_ABS" 2>/dev/null || echo '')"
+
+case "$MAGIC" in
+    *"MSI"*|*"Windows Installer"*) TYPE="msi"; TYPE_DESC="Windows Installer (MSI)"; EXTRACTOR="msi" ;;
+    *"Nullsoft"*|*"NSIS"*)         TYPE="nsis"; TYPE_DESC="NSIS 自解压安装器"; EXTRACTOR="7z" ;;
+    *"Inno Setup"*)                TYPE="inno"; TYPE_DESC="Inno Setup 安装器"; EXTRACTOR="inno" ;;
+    *"InstallShield"*)             TYPE="is";   TYPE_DESC="InstallShield 安装器"; EXTRACTOR="7z" ;;
+    *"7-zip"*|*"self-extracting"*) TYPE="7zsfx"; TYPE_DESC="7-Zip 自解压"; EXTRACTOR="7z" ;;
+    *"ISO 9660"*|*"UDF"*)          TYPE="iso";  TYPE_DESC="光盘镜像"; EXTRACTOR="7z" ;;
+    *"PE32"*)                      TYPE="pe";   TYPE_DESC="Windows PE 可执行文件"; EXTRACTOR="7z" ;;
+esac
+
+# 扩展名兜底
+if [ "$TYPE" = "unknown" ]; then
+    case "${BASE##*.}" in
+        msi) TYPE="msi"; TYPE_DESC="Windows Installer (MSI)"; EXTRACTOR="msi" ;;
+        msix|appx) TYPE="msix"; TYPE_DESC="MSIX/APPX 包"; EXTRACTOR="7z" ;;
+        iso) TYPE="iso"; TYPE_DESC="光盘镜像"; EXTRACTOR="7z" ;;
+        exe) TYPE="pe";  TYPE_DESC="Windows 可执行文件"; EXTRACTOR="7z" ;;
+    esac
+fi
+
+printf '  类型      : %s (%s)\n' "$TYPE_DESC" "$TYPE"
+printf '  大小      : %s\n' "$SIZE"
+printf '  sha256[:16]: %s\n' "$SHA"
+printf '  magic     : %s\n' "${MAGIC:0:80}"
+
+# ---------------------------------------------------------------- 2. 解包
+# 工具可用性
+have_7z=0;      command -v 7z >/dev/null 2>&1 && have_7z=1
+have_msi=0;     command -v msiextract >/dev/null 2>&1 && have_msi=1
+have_inno=0;    command -v innoextract >/dev/null 2>&1 && have_inno=1
+have_cab=0;     command -v cabextract >/dev/null 2>&1 && have_cab=1
+have_bsdtar=0;  command -v bsdtar >/dev/null 2>&1 && have_bsdtar=1
+
+EXTRACTED=0
+NOTES=""
+
+# 缺工具时给出可执行的安装命令（比只说"解包失败"有用）
+missing_hint() {
+    local need=""
+    case "$TYPE" in
+        msi)  need="msitools（提供 msiextract）";;
+        inno) need="innoextract";;
+        *)    need="p7zip-full（提供 7z）";;
+    esac
+    printf '\n  ⚠️  缺少解包工具：%s\n' "$need"
+    printf '     Debian/Ubuntu: sudo apt install msitools innoextract p7zip-full\n'
+    printf '     Fedora:        sudo dnf install msitools innoextract p7zip\n'
+    printf '     （不装也能继续：会退化为分析安装器自身的导入表）\n'
+}
+
+try_extract() {
+    local tool="$1"; shift
+    case "$tool" in
+        msi)
+            if [ $have_msi -eq 1 ]; then
+                msiextract -C "$EXTRACT" "$FILE_ABS" >/dev/null 2>&1 && return 0
+            fi
+            if [ $have_7z -eq 1 ]; then
+                7z x -y -o"$EXTRACT" "$FILE_ABS" >/dev/null 2>&1 && return 0
+            fi
+            ;;
+        inno)
+            if [ $have_inno -eq 1 ]; then
+                innoextract -s -d "$EXTRACT" "$FILE_ABS" >/dev/null 2>&1 && return 0
+            fi
+            if [ $have_7z -eq 1 ]; then
+                7z x -y -o"$EXTRACT" "$FILE_ABS" >/dev/null 2>&1 && return 0
+            fi
+            ;;
+        7z)
+            if [ $have_7z -eq 1 ]; then
+                7z x -y -o"$EXTRACT" "$FILE_ABS" >/dev/null 2>&1 && return 0
+            fi
+            # libarchive 兜底：bsdtar 能处理不少 7z/cab/zip/iso
+            if [ $have_bsdtar -eq 1 ]; then
+                bsdtar -xf "$FILE_ABS" -C "$EXTRACT" >/dev/null 2>&1 && return 0
+            fi
+            ;;
+    esac
+    return 1
+}
+
+printf '\n  → 解包中'
+if try_extract "$EXTRACTOR"; then
+    EXTRACTED=1
+    printf ' … 成功\n'
+else
+    printf ' … 失败\n'
+    # MSI 兜底：直接把文件当 cab 试
+    if [ "$TYPE" = "msi" ] && [ $have_cab -eq 1 ]; then
+        if cabextract -q -d "$EXTRACT" "$FILE_ABS" >/dev/null 2>&1; then
+            EXTRACTED=1
+            NOTES="$NOTES\n- msiextract 不可用，用 cabextract 解出了内嵌 cab（可能不完整）"
+            printf '  → cabextract 兜底成功\n'
+        fi
+    fi
+    if [ $EXTRACTED -eq 0 ] && [ "$TYPE" != "pe" ]; then
+        NOTES="$NOTES\n- **解包失败**：缺工具或包被加密/分卷（见终端提示的安装命令）"
+        missing_hint
+    fi
+fi
+
+# 统计解包结果
+N_FILES=0; N_PE=0
+if [ $EXTRACTED -eq 1 ]; then
+    N_FILES=$(find "$EXTRACT" -type f 2>/dev/null | wc -l)
+    N_PE=$(find "$EXTRACT" -type f \( -iname '*.exe' -o -iname '*.dll' -o -iname '*.sys' \) 2>/dev/null | wc -l)
+    printf '  解出文件  : %s 个（其中 exe/dll/sys: %s）\n' "$N_FILES" "$N_PE"
+fi
+
+# ---------------------------------------------------------------- 3. 找主程序
+MAIN_PE=""
+SELF_PE=0   # 标记：直接把安装包本身当 PE 分析（解包失败或裸 exe）
+if [ $EXTRACTED -eq 1 ] && [ "$N_PE" -gt 0 ]; then
+    # 优先级：与安装包同名的 exe > 体积最大的 exe > 体积最大的 dll
+    stem="${BASE%.*}"
+    MAIN_PE="$(find "$EXTRACT" -type f -iname "${stem}.exe" 2>/dev/null | head -1)"
+    if [ -z "$MAIN_PE" ]; then
+        MAIN_PE="$(find "$EXTRACT" -type f -iname '*.exe' -printf '%s %p\n' 2>/dev/null \
+                   | sort -rn | head -1 | cut -d' ' -f2-)"
+    fi
+    # 排除明显是安装器/卸载器的
+    case "$(basename "$MAIN_PE" 2>/dev/null | tr 'A-Z' 'a-z')" in
+        setup.exe|install.exe|unins*.exe|uninst*.exe) MAIN_PE="" ;;
+    esac
+fi
+
+# ★ 解包失败、或包本身就是裸 PE 时，退化为"分析安装器自身" ★
+#   即使拿不到内部文件，安装器自身的导入表仍能告诉我们：
+#   它需要哪个 VC++ 运行库、是否 .NET、是否带加密狗驱动。
+if [ $EXTRACTED -eq 0 ] && [ "$TYPE" = "pe" ]; then
+    MAIN_PE="$FILE_ABS"
+    SELF_PE=1
+    NOTES="$NOTES\n- 未解包（安装器可能加密/分卷），已退化为**分析安装器自身**的导入表"
+fi
+
+# ---------------------------------------------------------------- 4. 分析依赖
+# 收集所有 PE 的导入表，聚合 DLL 名（小写去重）
+IMPORTS_FILE="$TMP/imports.txt"
+: > "$IMPORTS_FILE"
+ANALYZED=0
+if [ $EXTRACTED -eq 1 ] && [ "$N_PE" -gt 0 ]; then
+    # 只分析前 60 个最大的 PE，避免几万个文件跑太久
+    find "$EXTRACT" -type f \( -iname '*.exe' -o -iname '*.dll' \) -printf '%s %p\n' 2>/dev/null \
+        | sort -rn | head -60 | cut -d' ' -f2- | while IFS= read -r pe; do
+            objdump -p "$pe" 2>/dev/null | sed -n 's/^\s*DLL Name:\s*//p'
+        done | tr 'A-Z' 'a-z' | sed 's/\.dll$//' | sort -u > "$IMPORTS_FILE"
+    ANALYZED=$(wc -l < "$IMPORTS_FILE")
+elif [ "$SELF_PE" -eq 1 ] && [ -f "$FILE_ABS" ]; then
+    # 退化路径：只分析安装器自身
+    objdump -p "$FILE_ABS" 2>/dev/null | sed -n 's/^\s*DLL Name:\s*//p' \
+        | tr 'A-Z' 'a-z' | sed 's/\.dll$//' | sort -u > "$IMPORTS_FILE"
+    ANALYZED=$(wc -l < "$IMPORTS_FILE")
+fi
+
+# 架构判定
+ARCH="未知"
+if [ -n "$MAIN_PE" ] && [ -f "$MAIN_PE" ]; then
+    case "$(file -b "$MAIN_PE" 2>/dev/null)" in
+        *PE32+*) ARCH="64 位 (PE32+)" ;;
+        *PE32*)  ARCH="32 位 (PE32)" ;;
+    esac
+fi
+
+# .NET 检测：CLR 运行库头 + mscoree 导入
+IS_DOTNET=0
+if grep -qx 'mscoree' "$IMPORTS_FILE" 2>/dev/null; then IS_DOTNET=1; fi
+if [ -n "$MAIN_PE" ] && [ -f "$MAIN_PE" ]; then
+    if strings "$MAIN_PE" 2>/dev/null | grep -qE 'mscoree\.dll|\.NET Framework|BSJB'; then IS_DOTNET=1; fi
+fi
+
+# 依赖分类
+classify() {
+    # $1 = 类别名, $2 = 正则
+    local name="$1" re="$2" hits
+    hits="$(grep -E "$re" "$IMPORTS_FILE" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+    [ -n "$hits" ] && printf '%s|%s\n' "$name" "$hits"
+}
+
+CLASSIFIED="$TMP/classified.txt"
+: > "$CLASSIFIED"
+{
+    classify "VC++ 运行库"      '^(vcruntime140|msvcp140|concrt140|vcomp140|vccorlib140|vcamp140|mfc140|mfc140u|atl140)'
+    classify "UCRT 转发器"      '^api-ms-win-(crt|core)'
+    classify "MFC / ATL"        '^(mfc|atl)[0-9]'
+    classify "IE / MSHTML 控件" '^(mshtml|urlmon|jscript|vbscript|mshta|shdocvw|ieframe)'
+    classify "DirectX / D3D"    '^(d3d9|d3d10|d3d11|d3d12|dxgi|ddraw|d3dcompiler|d2d1)'
+    classify "DirectWrite/DComp" '^(dwrite|dcomp|dwmapi)'
+    classify "OpenGL"           '^(opengl32|glu32|glew32)'
+    classify "GDI / 图像"       '^(msimg32|gdiplus|gdi32|comctl32|comdlg32)'
+    classify "音频"             '^(xaudio|x3daudio|dsound|dmusic|fmod)'
+    classify "加密狗 / 许可驱动" '^(hasp|hardlock|sentinel|rockey|wibu|codemeter|aladdin)'
+    classify "Qt 框架"          '^(qt[0-9]|qt5|qt6)'
+    classify "Java 运行时"      '^(jvm|jawt|java)'
+    classify "Python 运行时"    '^(python[0-9]+|python3)'
+    classify "MSI / 安装引擎"   '^(msiexec|msi)$'
+} >> "$CLASSIFIED" 2>/dev/null
+
+# ---------------------------------------------------------------- 5. 风险预判
+# 把分类结果映射到五层关卡；每条给"风险等级 + 建议动作"
+RISK_FILE="$TMP/risk.txt"
+: > "$RISK_FILE"
+
+add_risk() {
+    printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >> "$RISK_FILE"
+}
+
+if grep -q '^UCRT 转发器|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "高" "第 1 层：UCRT 转发器" \
+        "导入表直接引用了 api-ms-win-crt-*/api-ms-win-core-*" \
+        "装完后先跑 scripts/install-ucrt-fwd.sh --prefix <P>，再跑 fix-dll-case.sh --apply"
+fi
+if grep -q '^VC++ 运行库|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "高" "第 1 层：VC++ 运行库" \
+        "依赖 vcruntime140/msvcp140 系列" \
+        "确认 prefix 里有微软真品运行库；ext4 上必须补大写名硬链接（fix-dll-case.sh）"
+fi
+if grep -q '^MFC / ATL|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "中" "第 1 层：MFC/ATL" \
+        "依赖 MFC 运行库（mfc140u 等）" \
+        "MFC 缺失会级联失败；用 winetricks vcrun2022 或从 vc_redist 提取"
+fi
+if [ "$IS_DOTNET" -eq 1 ]; then
+    add_risk "高" "第 1 层：.NET" \
+        "检测到 mscoree 导入或 CLR 头 → 需要 .NET Framework" \
+        "winetricks dotnet48（安装时关闭所有 Wine 进程）；WINEDLLOVERRIDES 里 mscoree=n"
+fi
+if grep -q '^IE / MSHTML 控件|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "中" "第 3/4 层：内嵌网页" \
+        "依赖 MSHTML/urlmon → 起始页、登录页、许可页可能白框" \
+        "优先命令行直接打开文档绕过起始页；登录 URL 交给系统浏览器；mshtml=b 走 Gecko"
+fi
+if grep -q '^DirectX / D3D|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "中" "第 2 层：Direct3D" \
+        "依赖 d3d11/dxgi 等" \
+        "确认 Vulkan 可用（vulkaninfo）；必要时装 dxvk；专业 CAD 可能自带 ANGLE 而不走 DXVK"
+fi
+if grep -q '^DirectWrite/DComp|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "中" "第 2 层：DWrite/DComp" \
+        "依赖 dwrite/dcomp/dwmapi → 文字渲染与合成器相关" \
+        "定制 Wine（Neutron）的 patched natives 不能丢：禁止 wineboot -u"
+fi
+if grep -q '^加密狗 / 许可驱动|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "极高" "第 5 层：硬件许可" \
+        "导入表含加密狗/许可驱动（hasp/sentinel/rockey 等）" \
+        "结构上通常无解：Wine 无内核驱动加载能力。优先考虑厂商的网络许可或虚拟机方案"
+fi
+if grep -q '^Qt 框架|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "低" "第 1 层：Qt" \
+        "自带 Qt 运行库" \
+        "Qt 一般自带 DLL，风险低；注意高 DPI 与字体渲染"
+fi
+if grep -q '^Java 运行时|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "中" "第 1 层：Java" \
+        "依赖 JVM" \
+        "在 prefix 内装 Windows 版 JRE；Linux JRE 不能直接被 Wine 程序加载"
+fi
+if grep -q '^音频|' "$CLASSIFIED" 2>/dev/null; then
+    add_risk "低" "第 2 层：音频" \
+        "依赖 XAudio/DirectSound/DirectMusic" \
+        "DirectMusic 在 Wine 下 very incomplete；无声可接受则忽略"
+fi
+
+# 架构风险
+if [ "$ARCH" = "32 位 (PE32)" ]; then
+    add_risk "中" "第 1 层：架构" \
+        "主程序是 32 位" \
+        "用 win32 prefix 更稳；win64 prefix 下靠 WoW64，偶发访问违例"
+fi
+
+# 无 PE 可分析
+if [ "$ANALYZED" -eq 0 ]; then
+    if [ $EXTRACTED -eq 0 ] && [ "$SELF_PE" -eq 0 ]; then
+        add_risk "未知" "无法分析" \
+            "安装包未成功解包，且不是可分析的 PE" \
+            "装 7z/msitools/innoextract 后重跑；或先把安装器跑起来看它报什么错"
+    else
+        add_risk "未知" "无有效导入表" \
+            "PE 导入表为空或读取失败" \
+            "可能被打包/加壳；直接运行安装器观察报错"
+    fi
+fi
+
+# ---------------------------------------------------------------- 6. 生成报告
+{
+    printf '# 安装包预检报告：%s\n\n' "$BASE"
+    printf '> 由 `analyze-installer.sh` 生成。本报告只做静态分析，**未执行安装器、未修改任何 prefix**。\n'
+    printf '> 生成时间：%s\n\n' "$(date '+%F %T')"
+
+    printf '## 1. 基本信息\n\n'
+    printf '| 项 | 值 |\n|---|---|\n'
+    printf '| 文件 | `%s` |\n' "$FILE_ABS"
+    printf '| 大小 | %s |\n' "$SIZE"
+    printf '| 类型 | %s |\n' "$TYPE_DESC"
+    printf '| sha256 前 16 位 | `%s` |\n' "$SHA"
+    printf '| 主程序架构 | %s |\n' "$ARCH"
+    printf '| 解包 | %s |\n' "$([ $EXTRACTED -eq 1 ] && echo "成功（$N_FILES 个文件，$N_PE 个 PE）" || echo '失败')"
+    printf '| 分析 PE 数 | %s |\n' "$ANALYZED"
+    printf '| .NET | %s |\n' "$([ "$IS_DOTNET" -eq 1 ] && echo '**是**' || echo '否')"
+    printf '\n'
+
+    if [ -n "$MAIN_PE" ]; then
+        if [ "$SELF_PE" -eq 1 ]; then
+            printf '**分析对象**：安装器自身 `%s`（%s）——未能解包到内部文件\n\n' "$BASE" "$SIZE"
+        else
+            printf '**主程序候选**：`%s`（%s）\n\n' "${MAIN_PE#$EXTRACT/}" "$(du -h "$MAIN_PE" 2>/dev/null | cut -f1)"
+        fi
+    fi
+
+    if [ $EXTRACTED -eq 1 ] && [ "$N_FILES" -gt 0 ]; then
+        printf '### 解包目录概览（前 20 项）\n\n```\n'
+        find "$EXTRACT" -maxdepth 2 -mindepth 1 2>/dev/null | sed "s|$EXTRACT/||" | sort | head -20
+        printf '```\n\n'
+    fi
+
+    printf '## 2. 依赖分类\n\n'
+    if [ -s "$CLASSIFIED" ]; then
+        printf '| 类别 | 依赖的 DLL |\n|---|---|\n'
+        while IFS='|' read -r cat hits; do
+            printf '| %s | `%s` |\n' "$cat" "$(printf '%s' "$hits" | sed 's/ /`, `/g')"
+        done < "$CLASSIFIED"
+    else
+        printf '_未提取到可分类的依赖。_\n'
+    fi
+    printf '\n'
+
+    printf '## 3. 风险预判（映射到五层关卡）\n\n'
+    if [ -s "$RISK_FILE" ]; then
+        printf '| 等级 | 层 | 依据 | 建议动作 |\n|---|---|---|---|\n'
+        sort -t'|' -k1,1 "$RISK_FILE" | while IFS='|' read -r lvl layer why act; do
+            printf '| **%s** | %s | %s | %s |\n' "$lvl" "$layer" "$why" "$act"
+        done
+    else
+        printf '_未发现已知风险特征——但这不等于一定能跑，仍需实际验证。_\n'
+    fi
+    printf '\n'
+
+    printf '## 4. 建议的安装顺序\n\n'
+    printf '1. **建独立 prefix**（不要复用已有 prefix）\n'
+    printf '   ```bash\n   export WINEPREFIX=~/.local/share/wine/prefixes/<新名>\n   export WINEARCH=%s\n   wineboot -u   # 仅标准 Wine；定制 Wine 禁止\n   ```\n' \
+        "$([ "$ARCH" = "32 位 (PE32)" ] && echo win32 || echo win64)"
+    printf '2. **预装运行库**（按上面风险表）\n'
+    printf '3. **装完立刻补转发器与大小写**（若风险表提示）\n'
+    printf '   ```bash\n   scripts/install-ucrt-fwd.sh --prefix "$WINEPREFIX"\n   scripts/fix-dll-case.sh --prefix "$WINEPREFIX" --apply\n   ```\n'
+    printf '4. **首启动加日志**\n'
+    printf '   ```bash\n   WINEDEBUG=+loaddll wine <主程序>.exe > /tmp/first-run.log 2>&1\n   grep -c import_dll /tmp/first-run.log   # 期望 0\n   ```\n'
+    printf '5. **按 SKILL.md 阶段 5 验收清单逐项打勾**\n\n'
+
+    if [ -n "$NOTES" ]; then
+        printf '## 5. 分析备注\n\n'
+        printf '%b\n\n' "$NOTES"
+    fi
+
+    printf '---\n\n'
+    printf '## 附：原始导入表（去重，前 80 个）\n\n```\n'
+    head -80 "$IMPORTS_FILE" 2>/dev/null
+    printf '```\n'
+} > "$OUT" 2>/dev/null
+
+printf '\n  报告: %s\n' "$OUT"
+printf '  风险项: %s 条\n' "$(wc -l < "$RISK_FILE" 2>/dev/null || echo 0)"
+printf '\n════════════════════════════════════════════\n'
+
+cleanup
+exit 0

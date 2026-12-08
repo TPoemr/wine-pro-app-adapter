@@ -11,6 +11,14 @@
 
 ## 怎么用
 
+**第零步：先解剖安装包。** 装之前跑一次预检，比装完逐个试快得多：
+
+```bash
+scripts/analyze-installer.sh --file <安装包> --out report.md
+```
+
+它识别安装器类型（MSI/NSIS/Inno/InstallShield/7z SFX/ISO）、解包、静态分析 PE 导入表，输出风险报告：**哪一层会出问题、该预装什么、建议安装顺序**。报告解读见 `references/preflight.md`。
+
 **第一步：读 `SKILL.md`。** 它是核心入口，含五层适配关卡、症状速查表和工作流。
 
 ```
@@ -22,7 +30,6 @@
 ```
 
 **第二步：按症状查表跳到对应处置**（不要逐层盲试）：
-
 | 症状 | 处置 |
 |---|---|
 | 启动后内存暴涨、被 OOM 杀 | `scripts/install-ucrt-fwd.sh` + `scripts/fix-dll-case.sh` |
@@ -39,6 +46,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| `preflight.md` | 安装包预检：报告解读、依赖分类→处置对照、安装器类型与解包工具、预检的边界 |
 | `methodology.md` | Wine 通用方法论：构建选择、prefix 管理、winetricks、override 语法、图形栈、社区工具、安全边界 |
 | `diagnostics.md` | 诊断手册：WINEDEBUG、错误码、死锁、崩溃、OOM、脚本静默退出、陈旧 socket、locale、D-Bus、窗口诊断 |
 | `glossary.md` | 术语表：prefix/WINEARCH/WoW64/API set 转发器/DWM/命中测试/app_id/native vs builtin/llvmpipe |
@@ -75,6 +83,7 @@
 所有脚本 `set -uo pipefail`、参数化、无硬编码路径。**用 `--help` 或不带参数运行可看到完整用法和错误提示。**
 
 ```bash
+scripts/analyze-installer.sh --file <安装包> --out report.md  # 安装前预检（解包+依赖+风险）
 scripts/wine-env-probe.sh --prefix <path> --exe <path>      # 环境就绪检查
 scripts/install-ucrt-fwd.sh --prefix <path> [--dry-run]     # UCRT 转发器（OOM 根治）
 scripts/fix-dll-case.sh --prefix <path> --apply             # 补 DLL 大写名硬链接

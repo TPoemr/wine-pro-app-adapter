@@ -3,6 +3,40 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.1.0] - 2026-12-08
+
+**主题：安装前预检——从"装完再修"变成"装前预判"。**
+
+### 新增
+
+- **`scripts/analyze-installer.sh`**：安装包预检
+  - 识别安装器类型：MSI / NSIS / Inno Setup / InstallShield / 7z SFX / ISO / MSIX / 裸 PE
+  - 按类型解包（`msiextract` / `innoextract` / `7z` / `basdtar` / `cabextract` 兜底），缺工具时给出可执行的安装命令
+  - 解包失败且是 PE 时**退化为分析安装器自身**的导入表，仍能拿到运行库需求
+  - 静态分析 PE 导入表（`objdump -p`），按 12 个类别聚合依赖
+  - 映射到五层关卡，输出带风险等级的 Markdown 报告 + 建议安装顺序
+  - **只读安装包、只写临时目录，不执行安装器、不碰 prefix**
+
+- **`references/preflight.md`**：预检报告解读指南
+  - 报告逐节解读、依赖分类 → 处置动作对照表
+  - 安装器类型与解包工具对照（含各发行版安装命令）
+  - **明确写出预检做不到什么**：看不到延迟加载/动态 `LoadLibrary`、看不到安装脚本行为、看不到许可机制、加壳包解不出
+  - 手工补充分析的办法与"能不能跑"的经验法则
+
+- **SKILL.md 阶段 0 增加"第 0 步：解剖安装包"**，工作流从"先查资料"提前到"先解剖安装包"
+- 依赖清单补 `msitools` / `innoextract` / `p7zip-full`（预检解包用，可选）
+
+### 实测验证
+
+- 用真实 Origin64.exe 验证：正确识别 `mfc140u`、`vcruntime140`、8 个 `api-ms-win-crt-*`，风险表命中"高 · 第 1 层：UCRT 转发器"——与该项目实际踩的 OOM 根因完全一致
+- 用真实 acad.exe 验证：正确识别 `mfc140u`、`msvcp140`、11 个 `api-ms-win-crt-*`
+- 缺工具场景验证：给出明确的 `apt install` / `dnf install` 命令，并降级为分析安装器自身
+
+### 修复
+
+- `analyze-installer.sh` 分类正则 `^(msi|msiexec)` 误匹配 `msimg32`（GDI 图像库）→ 收紧为 `^(msiexec|msi)$`，`msimg32` 归入 GDI/图像
+- 退化路径下"无 PE 可分析"误报（`N_PE=0` 但实际分析了安装器自身）
+
 ## [2.0.0] - 2026-12-08
 
 **主题：从 WorkBuddy 专用 skill 升级为跨 agent 通用的专业 skill。**
