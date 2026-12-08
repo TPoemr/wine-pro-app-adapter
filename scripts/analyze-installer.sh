@@ -114,7 +114,6 @@ if [ -d "$FILE_ABS" ]; then
         done
     fi
     OFFLINE_APPS="$_apps"
-    OFFLINE_PRODUCTS_DIR="$FILE_ABS/products"
 fi
 
 case "$MAGIC" in
@@ -262,7 +261,7 @@ if [ $EXTRACTED -eq 1 ] && [ "$N_PE" -gt 0 ]; then
     fi
     # 排除明显是安装器/卸载器的
     case "$(basename "$MAIN_PE" 2>/dev/null | tr 'A-Z' 'a-z')" in
-        setup.exe|install.exe|unins*.exe|uninst*.exe) MAIN_PE="" ;;
+        setup.exe|install.exe|unins*.exe) MAIN_PE="" ;;
     esac
 fi
 

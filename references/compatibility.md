@@ -21,12 +21,14 @@
 |---|---|
 | Wine 构建 | Neutron Wine **11.10-240**（定制分支，带 patched natives：`dwrite`/`dcomp`/`dxcore`） |
 | 会话 | Wayland（`XDG_SESSION_TYPE=wayland`，`winewayland.drv`） |
-| GPU | AMD Cezanne 集显（`1002:1638`），Mesa 选 `radeonsi` |
-| 内核 | Linux 6.x，ext4 文件系统（**大小写敏感**，这是 DLL 大小写问题的前提） |
-| 实测软件 | Origin 2025b、AutoCAD 2025 |
-| 实测结果 | Origin：`import_dll` 13175→0、模块 40→116、RSS 10.4 GiB→533 MiB；AutoCAD：三按钮恢复、还原一次生效 |
+| GPU | AMD Cezanne 集显（`1002:1638`，Mesa `radeonsi`）+ NVIDIA GTX 1650 Mobile（DXVK，Audition 2025 实测） |
+| 内核 | Linux 7.3.6，ext4 文件系统（**大小写敏感**，这是 DLL 大小写问题的前提） |
+| 实测软件 | Origin 2025b、AutoCAD 2025、Adobe Audition 2025 |
+| 实测结果 | Origin：`import_dll` 13175→0、模块 40→116、RSS 10.4 GiB→533 MiB；AutoCAD：三按钮恢复、还原一次生效；Audition：mudhut offline、`import_dll=0`、DXVK/NVIDIA、app_id 生效 |
 
-**未验证**：标准 Wine（upstream）、Wine-Staging、Proton、NVIDIA 独显、X11 会话。理论上兼容，但需要自行验证。
+**未验证**：标准 Wine（upstream）、Wine-Staging、Proton、X11 会话。NVIDIA 独显只在 Audition 2025 上实测（DXVK）；Origin/AutoCAD 的 AMD 结论不要直接外推到 NVIDIA。
+
+> **Wine 11 变化**：新 WoW64（现有 64 位 prefix 可用 `WINEARCH=wow64`；纯 `win32` 已弃用）、NTSync 需要内核 ≥6.14 与 `/dev/ntsync`、Wayland 驱动仍属实验性。升级前按 §4 备份/克隆 prefix。
 
 ---
 
@@ -71,8 +73,9 @@
 | CC 2019 | **Garbage** | 10.5 | | 2026-12 |
 | CC 2020–2024 | Silver | 各版本 | | 2026-12 |
 | 2021 / 2025 | 需打补丁 | 自行编译 patched Wine | PhialsBasement 补丁：修 IE9 事件模拟、XML CDATA、ID 处理 | 2026-12 |
+| **Audition 2025 v25.6** | **本项目实测** | Neutron 11.10-240 | `mudhut install --method offline`；DXVK/NVIDIA；`import_dll=0`；激活在 App 内，不用 UNPP | 2026-12 |
 
-**结论**：CS6 是性价比最高的选择（Silver + 250 个测试）。要新版 CC 必须自行编译打过补丁的 Wine。
+**结论**：CS6 是性价比最高的选择（Silver + 250 个测试）。要新版 CC 必须自行编译打过补丁的 Wine；Audition 2025 在 Neutron/mudhut 离线路径上已实测跑通。
 
 ### Dassault CATIA
 

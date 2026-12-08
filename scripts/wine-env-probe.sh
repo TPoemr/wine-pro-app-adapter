@@ -108,8 +108,9 @@ warnings=()   # 非阻断但要留意
 #      /usr/lib/winetricks 附近放一份, 也可能装在 /opt/wine-*)
 
 _has_runtime() {
-    [ -n "${1:-}" ] && [ -d "$1/xdg/data/neutron/runtimes" ] || return 1
-    ls "$1/xdg/data/neutron/runtimes" 2>/dev/null | grep -q neutron-wine
+    local dir="${1:-}/xdg/data/neutron/runtimes"
+    [ -n "${1:-}" ] && [ -d "$dir" ] || return 1
+    compgen -G "$dir/neutron-wine*" >/dev/null
 }
 
 _find_neutron_root() {
@@ -144,8 +145,10 @@ wine_src=""
 if [ -n "$neutron_root" ]; then
     if [ -z "$runtime_ver" ]; then
         # 版本号里带短横线 (如 11.10-240) —— 用前缀剥离而不是正则截数字
-        runtime_ver=$(ls "$neutron_root"/xdg/data/neutron/runtimes/ 2>/dev/null \
-                      | grep '^neutron-wine-' | head -1 | sed 's/^neutron-wine-//' || true)
+        runtime_ver=$(find "$neutron_root/xdg/data/neutron/runtimes" \
+                      -maxdepth 1 -mindepth 1 -type d -name 'neutron-wine-*' \
+                      -printf '%f\n' 2>/dev/null \
+                      | sort -V | head -1 | sed 's/^neutron-wine-//' || true)
     fi
     for cand in \
         "$neutron_root/xdg/data/neutron/runtimes/neutron-wine-$runtime_ver/bin" \
@@ -218,7 +221,7 @@ if [ -n "$winebin" ]; then
     #   **不能**说明「能不能跑」。实测反例：i386 PE 1103 个、wow64.dll 齐全、
     #   prefix 的 syswow64 有 881 个条目 —— 32 位进程照样静默挂死、零日志。
     #   所以判决权交给 probe-32bit.sh：真跑一个 32 位 cmd.exe，三态输出。
-    n32=$(ls "$winebin"/../lib/wine/i386-windows/ 2>/dev/null | grep -c . || true)
+    n32=$(find "$winebin/../lib/wine/i386-windows" -maxdepth 1 -type f 2>/dev/null | wc -l)
     has_iunix="无"; [ -d "$winebin/../lib/wine/i386-unix" ] && has_iunix="有"
     has_wow64="无"; [ -f "$winebin/../lib/wine/x86_64-windows/wow64.dll" ] && has_wow64="有"
     kv "32 位文件" "i386 PE ${n32} 个 / i386-unix ${has_iunix} / wow64.dll ${has_wow64}（仅供参考）"
@@ -247,6 +250,13 @@ if [ -n "$winebin" ]; then
                warnings+=("32 位能力未能实测 —— 先按 references/methodology.md §1.4 准备一个可用的 prefix。") ;;
             *) kv "32 位实跑" "❓ 未知退出码 $p32_rc" ;;
         esac
+        # 非 quiet 模式下，失败时把探针原始输出打出来，否则用户只看到
+        # “见 probe-32bit.sh 输出”却根本看不到那份输出。
+        if [ "$quiet" -eq 0 ] && [ "${p32_rc:-0}" -ne 0 ] && [ -n "${p32_out:-}" ]; then
+            say ""
+            say "  ── probe-32bit.sh 原始输出 ──"
+            printf '%s\n' "$p32_out" | sed 's/^/  /'
+        fi
     else
         kv "32 位实跑" "(probe-32bit.sh 不在同目录，跳过实跑)"
         warnings+=("未做 32 位实跑探测 —— 判断 32 位能力必须实测，别信 i386 PE 文件数量。")

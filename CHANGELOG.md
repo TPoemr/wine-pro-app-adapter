@@ -3,6 +3,35 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.5.0] - 2026-12-08
+
+**主题：安全修正 + 案例驱动的自进化。**
+
+### 新增
+
+- `references/cases/`：实测案例库（Audition 2025、AutoCAD 2025、Origin 2025b），含 `_template.md`、`README.md` 索引、`scripts/case-index.py`（`--write` / `--check` / `--strict`，180 天过期标记）和 `scripts/new-case.sh`。
+- `references/evolution.md`：证据驱动、人工门禁的自进化协议（置信度阶梯、复核、回归、禁止自动推送）。
+- `references/tool-choice.md`：Neutron / 系统 Wine / Bottles / Proton / Windows VM 的选型顺序。
+- `references/acceptance.md`、`scripts.md`、`principles.md`：从 `SKILL.md` 下沉，降低入口 token 占用。
+- `install.sh --agent qoder`；Qoder 检测/卸载；`--agent agentsmd DIR` 位置参数。
+- `.github/workflows/ci.yml`：`validate.sh` + `evals` + shellcheck。
+
+### 修复
+
+- `methodology`：删除 `sudo winetricks`；`wineboot -u` 仅限标准 Wine，定制 prefix 改用 `user.reg` 备份恢复。
+- `wine-env-probe.sh`：失败时打印 `probe-32bit.sh` 原始输出；修 `ls | grep`。
+- `install-ucrt-fwd.sh`：备份改为时间戳；修 `ls | grep` 计数；明确 2015 redist 只提供 UCRT 转发器。
+- `analyze-installer.sh` / `diag-*`：修 shellcheck warning（SC2010/SC2034/SC2140/SC2221/SC2222）。
+- `install.sh uninstall`：不再凭“包含 skill 名”删除 `.github/copilot-instructions.md`。
+- `compatibility`：补 Audition 2025、NVIDIA/DXVK、内核 7.3.6；注明 Wine 11 WoW64/NTSync/Wayland。
+- `glossary`：修正“专业 CAD 不用 DXVK”的过度概括。
+- `validate.sh`：新增 shellcheck、install 目标回归、cases 索引检查；SKILL body 阈值降到 4500。
+- `SKILL.md`：183 行 / 约 3550 tokens；description 补 Audition/Premiere/After Effects/Neutron/mudhut；NTFS 措辞改为“官方不支持/不推荐”。
+
+### 说明
+
+- 2.4.0 的“≥12GB”是旧估算；`vendor-adobe` §6.5 实测为 **≥6GB**。
+
 ## [2.4.1] - 2026-12-08
 
 **主题：修正图标排查的两个误判。**

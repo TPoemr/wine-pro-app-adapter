@@ -52,7 +52,8 @@ scripts/analyze-installer.sh --file <安装包> --out report.md
 | `glossary.md` | 术语表：prefix/WINEARCH/WoW64/API set 转发器/DWM/命中测试/app_id/native vs builtin/llvmpipe |
 | `compatibility.md` | 版本矩阵：Wine × 软件 × 评级、已知回归版本、升级 Wine 检查步骤 |
 | `vendor-autodesk.md` | AutoCAD：官方立场、AppDB 评级、workaround、虚拟桌面实测 |
-| `vendor-adobe.md` | Photoshop：CC 安装器补丁、CS6 方案、登录页绕过 |
+| `vendor-adobe.md` | Photoshop/Audition：CC 安装器补丁、mudhut 离线、`.desktop`/XDG、图标与登录白框处理 |
+| `cases/README.md` | 实测案例索引：先查同软件的环境/症状/修复 |
 | `vendor-dassault.md` | CATIA：句柄限制、OpenGL 认证弹窗、渲染闪烁（**SolidWorks 未覆盖**） |
 | `vendor-originlab.md` | Origin 完整实战案例 + 回滚与卸载，**最佳模板** |
 
@@ -92,6 +93,8 @@ scripts/diag-dll-load.sh --prefix <path> --exe <path>        # DLL 重复加载/
 scripts/diag-thread-stack.sh --process Origin64.exe --twice  # 卡死线程快照
 scripts/diag-window-click.sh --prefix <path> --exe <path> --vdesk Name,WxH
 scripts/new-app-launcher.sh --name app --prefix <path> --exe <path> --vdesk WxH --arch win64
+scripts/new-case.sh --app "<名称>" --slug <slug>             # 新建实测案例
+python3 scripts/case-index.py --write                        # 更新案例索引
 ```
 
 注意 `--vdesk` 在 `diag-window-click.sh` 要 `<名字,WxH>`，在 `new-app-launcher.sh` 只要 `<WxH>`。
@@ -125,15 +128,16 @@ scripts/new-app-launcher.sh --name app --prefix <path> --exe <path> --vdesk WxH 
 
 ```bash
 ./validate.sh          # 质量门：结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals
-./evals/run-evals.sh   # 评测集：10 个场景 + 22 条触发样本的一致性
+./evals/run-evals.sh   # 评测集：14 个场景 + 26 条触发样本的一致性
 ```
 
-`validate.sh` 检查：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`。
+`validate.sh` 检查：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`。
 
 `evals/run-evals.sh` 检查：`evals.json` 是否符合官方 schema、expectations 引用的 `scripts/*.sh`/`references/*.md` 是否真实存在、trigger 样本正负数量、**description 是否覆盖核心术语**（这一项抓到过真问题）。
 
 其它约束：
-- `SKILL.md` 保持 < 500 行、body < 5000 tokens；详细材料放 `references/`，保持引用一层深度
+- `SKILL.md` 保持 < 500 行、body < 4500 tokens；详细材料放 `references/`，保持引用一层深度
+- 每次真实安装后按 `references/evolution.md` 更新 `cases/` 和 eval 回归；不自动 commit/push
 - `name` 必须与目录名一致（`wine-pro-app-adapter`）
 - 不要在 `SKILL.md` frontmatter 里加规范外字段（WorkBuddy 需要的 `agent_created` 由 `install.sh` 安装时注入）
 - 新增 reference 若超过 100 行，顶部必须加带锚点的目录

@@ -172,8 +172,9 @@ if m:
     dm = re.search(r'^description:\s*(.+?)(?=\n[a-z][a-z0-9_-]*:|\Z)', m.group(1), re.S | re.M)
     if dm: desc = dm.group(1)
 
-TERMS = ['AutoCAD','Photoshop','CATIA','Origin','Wine','prefix','DLL','OOM',
-         '虚拟桌面','locale','app_id','winetricks','WoW64','AppDB','Windows']
+TERMS = ['AutoCAD','Photoshop','Audition','CATIA','Origin','Wine','prefix','DLL','OOM',
+         '虚拟桌面','locale','app_id','winetricks','WoW64','AppDB','Windows',
+         'Neutron','mudhut']
 missing = [t for t in TERMS if t.lower() not in desc.lower()]
 if missing:
     # ★ P1 修复：description 缺核心术语会直接削弱 skill 的自动触发，

@@ -150,8 +150,9 @@ find_wine_bin() {
     if [ -n "$root" ]; then
         ver="${NEUTRON_WINE_VERSION:-}"
         if [ -z "$ver" ]; then
-            ver=$(ls "$root"/xdg/data/neutron/runtimes/ 2>/dev/null \
-                  | grep '^neutron-wine-' | head -1 | sed 's/^neutron-wine-//' || true)
+            ver=$(find "$root/xdg/data/neutron/runtimes" -maxdepth 1 -mindepth 1 -type d \
+                  -name 'neutron-wine-*' -printf '%f\n' 2>/dev/null \
+                  | sort -V | head -1 | sed 's/^neutron-wine-//' || true)
         fi
         cand="$root/xdg/data/neutron/runtimes/neutron-wine-$ver/bin"
         if [ -x "$cand/wine" ]; then echo "$cand"; return; fi
@@ -344,7 +345,7 @@ if [ -n "$msgs" ]; then
     echo "$msgs" | sed 's/^/  /'
     echo
     echo "  ★ NCLBUTTONDOWN 出现 = 点击落在**非客户区**(标题栏/边框),"
-    echo "    这正是"点不到按钮"的表现: 你以为点的是按钮, 其实点在标题栏上。"
+    echo "    这正是「点不到按钮」的表现: 你以为点的是按钮, 其实点在标题栏上。"
 else
     echo "  (没解析出鼠标消息)"
 fi
@@ -365,7 +366,7 @@ if [ "$f012" -gt 0 ] && [ "$f120" -eq 0 ]; then
     echo
     echo "     证据: 出现 $f012 次 f012 (SC_MOVE+HTCAPTION, 即拖动标题栏),"
     echo "           但 0 次 f120 (SC_RESTORE, 真正的还原)。"
-    echo "     => 你所有的点击都被判成了"点在标题栏上", 所以只是拖动窗口,"
+    echo "     => 你所有的点击都被判成了「点在标题栏上」, 所以只是拖动窗口,"
     echo "        按钮永远不响应。偶尔生效的那一次是坐标碰巧落进了按钮区。"
     echo
     echo "     根因: 窗口/虚拟桌面被合成器拉满或贴近屏幕边缘, 鼠标的 wine 坐标"
@@ -423,7 +424,7 @@ echo " 完整日志: $trace"
 echo "════════════════════════════════════════════════════════"
 echo
 echo " 下一步:"
-echo "   · 结论是"没落在按钮区" -> 换小一圈的虚拟桌面重跑, 对比 f012/f120 次数"
+echo "   · 结论是「没落在按钮区」 -> 换小一圈的虚拟桌面重跑, 对比 f012/f120 次数"
 echo "   · 还原生效但界面卡死   -> diag-thread-stack.sh --process \"$exe_name\" --twice"
 echo "   · 程序根本起不来        -> wine-env-probe.sh / diag-dll-load.sh"
 exit 0

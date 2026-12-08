@@ -435,6 +435,8 @@ scripts/probe-32bit.sh --wine /usr/bin/wine --prefix <syswow64 完整的 prefix>
 
 ### 6.4 ★ mudhut 装离线包：2026-12-08 跑通的完整流程
 
+> Neutron 上游：<https://github.com/Nico-LaFoucate/Neutron>；`mudhut` 是其中的安装组件，不是独立项目。截至 2026-12 仍为 beta，要求 64 位 Linux / glibc 2.39+ / Wayland；版本与离线安装行为以 `mudhut --version` 和上游文档为准。
+
 【本项目实测】Neutron 部署自带 `mudhut`（Adobe 包管理器），直接吃 ESD 离线包，**不需要 Adobe 登录流程**。装成 Audition 2025 的命令序列：
 
 ```bash

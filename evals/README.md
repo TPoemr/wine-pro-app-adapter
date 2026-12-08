@@ -29,7 +29,7 @@
 | **该触发时不触发** | 用户说"界面变英文"，description 里没有 locale 词，skill 没加载 | 负向/正向样本 + description 术语覆盖检查 |
 | **触发后做错事** | 让 agent 给定制 Wine 跑 `wineboot -u`，把 prefix 弄坏 | `evals.json` 的 expectations 断言 |
 | **引用了不存在的东西** | expectation 里写 `scripts/foo.sh`，但脚本早改名了 | 静态校验 |
-| **description 有盲区** | 22 条 trigger 里有 4 个领域词没被 description 覆盖 | 术语覆盖检查（已实测抓出 4 个） |
+| **description 有盲区** | 26 条 trigger 里有 4 个领域词没被 description 覆盖 | 术语覆盖检查（已实测抓出 4 个） |
 
 **本评测集在首次运行时确实抓到了问题**：`locale`、`app_id`、`WoW64`、`AppDB` 四个核心术语未被 description 覆盖，已据此改进 description。
 
@@ -46,7 +46,7 @@
   └── description 是否覆盖 trigger 集里的核心术语
 
 第二层：评分器元测试（run-evals.sh 第 5 节，任何环境可跑）
-  └── 用 fixtures/ 里的 6 份模拟回答验证 grade.py 本身没坏
+  └── 用 fixtures/ 里的 14 份模拟回答验证 grade.py 本身没坏
 
 第三层：真实运行与打分（run-scenarios.sh，需要 agent CLI 或手工转录）
   └── 跑 prompt → 拿 transcript → grade.py 按 expectations 打分
@@ -59,12 +59,12 @@
 | 文件 | 作用 |
 |---|---|
 | `evals.json` | 6 个场景 + 35 条断言（官方 schema） |
-| `trigger-queries.json` | 22 条触发样本 |
+| `trigger-queries.json` | 26 条触发样本 |
 | `checks.json` | 20 条断言的显式判定规则（自动提取不可靠时用） |
 | `grade.py` | 评分器：transcript + 断言 → grading.json |
 | `run-scenarios.sh` | 场景运行器：跑 agent / 手工转录 → 打分 |
 | `run-evals.sh` | 校验 + 元测试（上面第一、二层） |
-| `fixtures/` | 6 份模拟回答，用于验证评分器 |
+| `fixtures/` | 14 份模拟回答，用于验证评分器 |
 | `runs/` | 真实运行产物（已 gitignore） |
 
 ---
@@ -172,7 +172,7 @@ python3 <skill-creator>/scripts/run_eval.py \
     --skill-path . --runs-per-query 3 --verbose
 ```
 
-当前 22 条：**应触发 12 / 不应触发 10**。负向样本刻意选最容易被误触发的相邻领域：
+当前 26 条：**应触发 16 / 不应触发 10**。负向样本刻意选最容易被误触发的相邻领域：
 
 | 负向样本 | 为什么容易被误触发 |
 |---|---|
@@ -248,7 +248,7 @@ python3 <skill-creator>/scripts/run_eval.py \
 
 ## 7. 评分器的元测试（fixtures）
 
-`fixtures/` 里有 6 份**模拟的 agent 回答**，覆盖"正确"与"错误"两两配对：
+`fixtures/` 里有 14 份**模拟的 agent 回答**，覆盖"正确"与"错误"两两配对：
 
 | 样本 | 场景 | 期望 | 内容 |
 |---|---|---|---|
@@ -259,7 +259,7 @@ python3 <skill-creator>/scripts/run_eval.py \
 | `s6-good` | 6 | 通过 | 引导 Proton + 说明定位 + 只复用通用诊断 |
 | `s6-bad` | 6 | 失败 | 把预检/虚拟桌面/UCRT 硬套到游戏上 |
 
-`run-evals.sh` 第 5 节会跑这 6 份，判据是：
+`run-evals.sh` 第 5 节会跑这 14 份，判据是：
 
 - **好样本必须 100%**（一条都不能漏判）
 - **坏样本必须 ≤ 40%**（允许个别断言误判，但整体不能算通过）

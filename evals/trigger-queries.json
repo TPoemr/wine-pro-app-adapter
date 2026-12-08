@@ -116,6 +116,21 @@
       "query": "帮我用 Neutron 把 Adobe Audition 2025 的离线包装到 Linux 上",
       "should_trigger": true,
       "reason": "Adobe CC 系产品 + Neutron/mudhut 离线安装路径"
+    },
+    {
+      "query": "Audition 2025 图标空白，桌面图标也少了，DING 日志有 no size field",
+      "should_trigger": true,
+      "reason": "Adobe 图标/DING 主题索引问题"
+    },
+    {
+      "query": "winetricks 要不要用 sudo 装 vcrun2022",
+      "should_trigger": true,
+      "reason": "Wine 运行库安装权限边界"
+    },
+    {
+      "query": "装了个新软件，怎么把这次经验写回 skill 的案例库",
+      "should_trigger": true,
+      "reason": "skill 自进化/案例库维护"
     }
   ]
 }

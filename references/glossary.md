@@ -106,7 +106,7 @@ Linux 上的开源 OpenGL 实现。**驱动选择由 Mesa 自动完成**：AMD �
 Mesa 的**软件光栅化**后备。当没有可用 GPU 驱动时，一切渲染走 CPU。识别：`glxinfo | grep "OpenGL renderer"` 显示 `llvmpipe`。**跑 3D 会慢到不可用**，必须确认没落到这里。
 
 ### DXVK / VKD3D
-把 Direct3D 调用翻译成 Vulkan 的转换层。DXVK 管 D3D9/10/11，VKD3D-Proton 管 D3D12。需要可用的 Vulkan 驱动（`vulkaninfo` 验证）。**专业 CAD 软件通常不用它们**（走 OpenGL 或自带 ANGLE）。
+把 Direct3D 调用翻译成 Vulkan 的转换层。DXVK 管 D3D9/10/11，VKD3D-Proton 管 D3D12。需要可用的 Vulkan 驱动（`vulkaninfo` 验证）。**不要预设“专业软件一定不用 DXVK”**：有些 CAD 走 OpenGL/ANGLE，但 AutoCAD 2025、Audition 2025 在 Wine 下实测会走 DXVK；以日志里的 `DXVK` / `Found device` / `D3D11InternalCreateDevice` 为准。
 
 ### ANGLE
 Almost Native Graphics Layer Engine，Chromium 项目的图形抽象层。把 OpenGL ES 翻译到 Vulkan/D3D。Origin 的 3D 图形走这条路径，**不经过 DXVK**。

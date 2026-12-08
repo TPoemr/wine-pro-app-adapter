@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# dev-sync.sh —— 开发后一键：验证 + 同步到 WorkBuddy
+# dev-sync.sh —— 开发后一键：验证 + 同步到已安装的 agent
 #
 # 为什么需要它：
-#   开发仓库（有 .git）和 agent 生效位置（~/.workbuddy/skills）是两份。
-#   改了开发仓库不跑同步，agent 读到的还是旧版。这个脚本把两步合成一步。
+#   开发仓库（有 .git）和 agent 生效位置（~/.workbuddy/skills、~/.claude/skills、
+#   ~/.qoder-cn/skills）是两份。改了开发仓库不跑同步，agent 读到的还是旧版。
+#   这个脚本把两步合成一步。
 #
 # 用法：
 #   ./dev-sync.sh          # 验证 + 同步
@@ -24,8 +25,23 @@ if [ "${1:-}" != "--fast" ]; then
     echo
 fi
 
-echo "── 2/2 同步到 WorkBuddy ──"
-./install.sh --agent workbuddy || exit 1
+echo "── 2/2 同步到已安装的 agent ──"
+synced=0
+if [ -d "$HOME/.workbuddy" ]; then
+    ./install.sh --agent workbuddy || exit 1
+    synced=$((synced+1))
+fi
+if [ -d "$HOME/.claude" ]; then
+    ./install.sh --agent claude || exit 1
+    synced=$((synced+1))
+fi
+if [ -d "$HOME/.qoder-cn" ]; then
+    ./install.sh --agent qoder || exit 1
+    synced=$((synced+1))
+fi
+if [ "$synced" -eq 0 ]; then
+    echo "⚠️  未探测到 WorkBuddy / Claude / Qoder，跳过同步"
+fi
 
 echo
 echo "✅ 开发版已生效。agent 下次加载读到的就是当前版本。"

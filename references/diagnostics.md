@@ -459,11 +459,11 @@ grep -A30 'Backtrace' bt.log
 ★ 注意：Wine 需要能 ptrace 自己。容器/受限环境里如果 `ptrace` 被禁（`kernel.yama.ptrace_scope`），attach 会失败，见 §5 的替代方案。
 
 ```bash
-# 临时放开 ptrace（★ 需要权限，且会降低系统安全性，用完恢复）
-cat /proc/sys/kernel/yama/ptrace_scope
+# 临时放开 ptrace（★ 需要权限，且会降低系统安全性，用完必须恢复）
+old_scope=$(cat /proc/sys/kernel/yama/ptrace_scope)
+trap 'sudo sysctl -w kernel.yama.ptrace_scope="$old_scope"' EXIT
 sudo sysctl -w kernel.yama.ptrace_scope=0
-#   用完恢复：
-sudo sysctl -w kernel.yama.ptrace_scope=1
+#   不要把 0 写进 /etc/sysctl.d/；trap 会在当前 shell 退出时恢复。
 ```
 
 ### 4.2 把地址映射到模块偏移（`/proc/<pid>/maps`）
@@ -1213,11 +1213,15 @@ unshare --user --map-root-user --mount \
   '
 ```
 
-**配合关闭 udisks2 集成（另一种角度）：**
+**配合关闭 udisks2 集成（最后手段，不推荐）：**
+
+> ★ 这会影响 GNOME 的磁盘自动挂载、回收站和文件管理器；只在你确认 `wine-nobus` / user namespace 都无效时使用。
+> 先记录恢复命令：`sudo systemctl unmask udisks2.service && sudo systemctl start udisks2.service`。
+> 优先用临时 `stop`，不要把 `mask` 写进系统长期状态。
 
 ```bash
-# 让宿主 udisks2 不响应（★ 需要 root，且影响系统其它功能）
-sudo systemctl mask --now udisks2.service
+# 临时停止（重启后恢复；不要用 mask 持久化）
+sudo systemctl stop udisks2.service
 
 # 或者彻底阻止 Wine 的设备枚举去碰 D-Bus（配合上面的遮蔽一起用）
 # 在启动器里加

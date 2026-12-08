@@ -322,7 +322,7 @@ else
         exit 1
     fi
     if python3 - "$prefix/user.reg" "$OVERRIDES" <<'PYEOF'
-import re, sys, os, shutil, tempfile
+import re, sys, os, shutil, tempfile, time
 p, ov = sys.argv[1], sys.argv[2]
 try:
     t = open(p, encoding='utf-8', errors='replace').read()
@@ -331,7 +331,7 @@ except FileNotFoundError:
     sys.exit(1)
 # ★ 先备份再改：就地 open(p,'w') 在中断/磁盘满时会截断注册表 ★
 try:
-    shutil.copy2(p, p + '.bak-ucrt-' + str(os.getpid()))
+    shutil.copy2(p, p + '.bak-ucrt-' + time.strftime('%Y%m%d-%H%M%S'))
 except OSError as e:
     print("  ❌ 备份 %s 失败，拒绝继续: %s" % (p, e))
     sys.exit(1)
@@ -384,10 +384,10 @@ echo "=== 5. 校验 ==="
 if [ $dry -eq 0 ]; then
     s32="$prefix/drive_c/windows/system32"
     sw64="$prefix/drive_c/windows/syswow64"
-    s32c=$(ls "$s32" 2>/dev/null | grep -c "^api-ms-win-crt-" || true)
-    s32k=$(ls "$s32" 2>/dev/null | grep -c "^api-ms-win-core-" || true)
-    swc=$(ls "$sw64" 2>/dev/null | grep -c "^api-ms-win-crt-" || true)
-    swk=$(ls "$sw64" 2>/dev/null | grep -c "^api-ms-win-core-" || true)
+    s32c=$(find "$s32" -maxdepth 1 -name 'api-ms-win-crt-*' 2>/dev/null | wc -l)
+    s32k=$(find "$s32" -maxdepth 1 -name 'api-ms-win-core-*' 2>/dev/null | wc -l)
+    swc=$(find "$sw64" -maxdepth 1 -name 'api-ms-win-crt-*' 2>/dev/null | wc -l)
+    swk=$(find "$sw64" -maxdepth 1 -name 'api-ms-win-core-*' 2>/dev/null | wc -l)
     echo "  system32 : api-ms-win-crt $s32c 个, api-ms-win-core $s32k 个"
     echo "  syswow64 : api-ms-win-crt $swc 个, api-ms-win-core $swk 个"
     echo

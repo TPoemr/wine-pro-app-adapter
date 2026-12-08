@@ -89,7 +89,7 @@ B. 手工评测（任何 agent 都行）：
           mkdir -p /tmp/my-runs/2 && pbpaste > /tmp/my-runs/2/transcript.txt
      3. ./run-scenarios.sh --transcripts /tmp/my-runs
 
-注意：evals/fixtures/ 里已有 6 份模拟回答，可以先跑
+注意：evals/fixtures/ 里已有 14 份模拟回答，可以先跑
      ./evals/run-evals.sh
 来确认评分器工作正常。
 EOF

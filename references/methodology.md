@@ -398,7 +398,12 @@ winetricks list-all | grep -i -E 'vcrun|dotnet|msxml|gdiplus|riched|mfc|vb6|font
 
 ```bash
 # 首次使用先更新缓存（否则下不到安装包）
-sudo winetricks --self-update    # 需要 root；或直接重新安装 winetricks 包
+# ★ 不要 sudo：Wine/winetricks 以 root 运行会把 prefix 文件属主改坏。
+winetricks --self-update
+# 如果 winetricks 装在 /usr/bin 且当前用户不可写，只升级“软件包本身”：
+#   sudo pacman -S winetricks        # Arch
+#   sudo apt install --only-upgrade winetricks   # Debian/Ubuntu
+# 千万不要 sudo winetricks <verb>。
 
 # 静默安装单个 verb（-q / --unattended）
 WINEPREFIX=$HOME/wineprefixes/app winetricks -q vcrun2022
@@ -424,9 +429,14 @@ WINEPREFIX=$HOME/wineprefixes/app winetricks list-installed
 # 该 verb 的作用：清掉 HKCU\Software\Wine\DllOverrides 下的所有自定义项
 WINEPREFIX=$HOME/wineprefixes/app winetricks alldlls=default
 
-# 之后立刻重建运行环境
+# 之后重建运行环境。
+# ★ 仅标准 Wine 可以 wineboot -u；Neutron/定制 prefix 禁止（会 revert patched natives）。
 WINEPREFIX=$HOME/wineprefixes/app wineserver -k
-WINEPREFIX=$HOME/wineprefixes/app wineboot -u
+WINEPREFIX=$HOME/wineprefixes/app wineboot -u     # 仅标准 Wine
+
+# 定制 prefix 的安全替代：从备份恢复 user.reg，再重启应用
+# cp -a "$WINEPREFIX/user.reg.bak-<时间戳>" "$WINEPREFIX/user.reg"
+# WINEPREFIX=$WINEPREFIX wineserver -k
 
 # 验证 override 确实被清空了
 grep -A50 'DllOverrides' "$WINEPREFIX/user.reg" | head -60

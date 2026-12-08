@@ -1,6 +1,6 @@
 # wine-pro-app-adapter
 
-**Linux 上用 Wine 适配 Windows 专业软件的 AI Agent Skill** — 遵循 [Agent Skills 开放标准](https://agentskills.io)，可被 Claude Code、Codex、Cursor、Copilot、Gemini CLI、Windsurf、Aider 等 20+ agent 直接加载。
+**Linux 上用 Wine 适配 Windows 专业软件的 AI Agent Skill** — 遵循 [Agent Skills 开放标准](https://agentskills.io)，可被 Claude Code、Qoder CN、Codex、Cursor、Copilot、Gemini CLI、Windsurf、Aider 等 20+ agent 直接加载。
 
 > 让 AutoCAD、Photoshop、CATIA、Origin 这类没有 Linux 原生版的专业软件，在 Linux 上真正"能用"而不仅仅是"能装"。
 > Make AutoCAD, Photoshop, CATIA, Origin truly *usable* on Linux — not just installable.
@@ -12,7 +12,7 @@
 
 | 类别 | Agent |
 |---|---|
-| Agent Skills 标准 | Claude Code、WorkBuddy、ChatGPT/Codex、Gemini CLI、GitHub Copilot、VS Code、Cursor、OpenCode、Roo Code、Kiro、Junie、Amp、goose、Factory 等 |
+| Agent Skills 标准 | Claude Code、Qoder CN、WorkBuddy、ChatGPT/Codex、Gemini CLI、GitHub Copilot、VS Code、Cursor、OpenCode、Roo Code、Kiro、Junie、Amp、goose、Factory 等 |
 | AGENTS.md 生态 | 上述全部 + Windsurf/Devin、Zed、Aider、Cline、Warp、Jules、Semgrep、Augment Code 等（60k+ 项目采用） |
 
 ---
@@ -74,6 +74,7 @@ cd wine-pro-app-adapter
 ./install.sh --list                 # 看本机探测到哪些 agent、各自路径
 ./install.sh                        # 自动装到探测到的所有 agent
 ./install.sh --agent claude         # 只装 Claude Code（~/.claude/skills/）
+./install.sh --agent qoder          # 只装 Qoder CN（~/.qoder-cn/skills/）
 ./install.sh --agent workbuddy      # 只装 WorkBuddy（自动注入 agent_created）
 ./install.sh --agent project        # 装到当前项目（生成全套适配层）
 ./install.sh --agent agentsmd ~/x   # 在指定目录放 AGENTS.md
@@ -98,6 +99,7 @@ AGENTS.md                              # Codex/Windsurf/Zed/Amp/Cline 等 20+ ag
 | Agent | 位置 | 说明 |
 |---|---|---|
 | Claude Code | `~/.claude/skills/<name>/` 或 `.claude/skills/` | 项目级或个人级 |
+| Qoder CN | `~/.qoder-cn/skills/<name>/` | 个人级；`install.sh --agent qoder` |
 | WorkBuddy | `~/.workbuddy/skills/<name>/` | 需 frontmatter 带 `agent_created: true`（`install.sh` 自动注入） |
 | Codex / Gemini CLI / Cursor / Copilot / VS Code / OpenCode | `.agents/skills/<name>/` | 最大公约数目录，一份通吃 |
 | 其它（Windsurf/Zed/Aider/Cline/Warp/Jules…） | `AGENTS.md` | 把本仓库的 `AGENTS.md` 放到项目根 |
@@ -122,14 +124,14 @@ AGENTS.md                              # Codex/Windsurf/Zed/Amp/Cline 等 20+ ag
 
 Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
 
-1. **SKILL.md**（~249 行）——五层关卡、症状速查表、备份回滚、前置检查、可执行验收清单、脚本清单。排查问题从这里开始。
+1. **SKILL.md**（~183 行）——五层关卡、症状速查表、备份回滚、前置检查、案例库入口。排查问题从这里开始。
 2. **references/**——按需深入：
    - `methodology.md`：Wine 通用方法论（构建选择、prefix、winetricks、override 语法、图形栈、安全边界）
    - `diagnostics.md`：症状 → 根因 → 处置诊断手册（13 类故障）
    - `glossary.md`：术语表（prefix/WINEARCH/WoW64/DWM/命中测试/app_id/native vs builtin…）
    - `compatibility.md`：版本矩阵（Wine × 软件 × 评级、已知回归、升级检查步骤）
    - `vendor-*.md`：Autodesk / Adobe / Dassault / OriginLab 四家专项知识
-3. **scripts/**——8 个可直接执行的通用化脚本，无需加载进上下文。
+3. **scripts/**——11 个可直接执行的通用化脚本 + 案例索引生成器，无需加载进上下文。
 
 **给 Agent 的关键提示**：references/ 中的论断用【官方】【AppDB】【社区】【本项目实测】四级标注。【官方】可直接依赖；【社区】和【本项目实测】是"可尝试的配方"而非保证，跨软件复用时必须谨慎。
 
@@ -139,39 +141,50 @@ Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
 
 ```
 wine-pro-app-adapter/
-├── SKILL.md                        # Skill 入口（Agent Skills 标准，249 行）
+├── SKILL.md                        # Skill 入口（183 行，约 3550 tokens）
 ├── AGENTS.md                       # 跨 agent 入口（Codex/Cursor/Gemini/Copilot/Aider/Zed…）
 ├── README.md                       # 给人看的说明
 ├── CHANGELOG.md                    # 版本变更记录
 ├── LICENSE                         # MIT
-├── install.sh                      # 一键安装到各 agent（自动注入 WorkBuddy 字段）
-├── dev-sync.sh                     # 开发后一键：质量门 + 同步到 WorkBuddy
-├── validate.sh                     # 质量门：结构/frontmatter/规模/引用/脚本/官方校验/evals
+├── install.sh                      # 一键安装（claude/qoder/workbuddy/project/agentsmd）
+├── dev-sync.sh                     # 开发后一键：质量门 + 同步到已安装 agent
+├── validate.sh                     # 质量门：结构/规模/脚本/shellcheck/install/cases/evals
 ├── evals/
-│   ├── evals.json                  # 10 个场景评测（官方 schema）
-│   ├── trigger-queries.json        # 22 条触发测试（12 应触发 / 10 不应触发）
+│   ├── evals.json                  # 14 个场景评测（官方 schema）
+│   ├── trigger-queries.json        # 26 条触发测试（16 应触发 / 10 不应触发）
 │   ├── run-evals.sh                # 两层评测运行器（静态校验 + 可选真实触发）
 │   └── README.md                   # 评测说明、判据、如何扩展
 ├── references/
-│   ├── preflight.md                # 安装包预检报告解读 + 依赖→处置对照
-│   ├── methodology.md              # Wine 通用方法论（894 行）
-│   ├── diagnostics.md              # 故障诊断手册（1429 行）
+│   ├── preflight.md                # 安装包预检 + 依赖→处置对照
+│   ├── methodology.md              # Wine 通用方法论
+│   ├── diagnostics.md              # 故障诊断手册
 │   ├── glossary.md                 # 术语表
 │   ├── compatibility.md            # 版本兼容性矩阵
-│   ├── vendor-autodesk.md          # AutoCAD/Revit/3ds Max 专项
-│   ├── vendor-adobe.md             # Photoshop/Illustrator 专项
-│   ├── vendor-dassault.md          # CATIA 专项（SolidWorks 见文档内说明）
-│   └── vendor-originlab.md         # Origin 完整实战案例（最佳模板 + 回滚章节）
+│   ├── acceptance.md               # 8 项可执行验收清单
+│   ├── scripts.md                  # 脚本速查 + UCRT 下载来源
+│   ├── principles.md               # 详细原则（来源分级、安全、进化纪律）
+│   ├── tool-choice.md              # Neutron/系统 Wine/Bottles/Proton 选型
+│   ├── evolution.md                # 自进化协议（案例→回归→复核）
+│   ├── vendor-*.md                 # Autodesk/Adobe/Dassault/OriginLab 专项
+│   └── cases/
+│       ├── README.md               # 案例索引（case-index.py 生成）
+│       ├── _template.md
+│       ├── audition-2025.md
+│       ├── autocad-2025.md
+│       └── origin-2025b.md
 └── scripts/
-    ├── analyze-installer.sh        # ★ 安装前预检：解包 + 依赖分析 + 风险报告
+    ├── analyze-installer.sh        # 安装前预检
     ├── wine-env-probe.sh           # 环境探测与就绪检查
-    ├── install-ucrt-fwd.sh         # 安装 UCRT API-set 转发器（OOM 根治）
-    ├── fix-dll-case.sh             # 补 DLL 大写名硬链接（ext4 大小写坑）
-    ├── wine-nobus.sh               # 规避 D-Bus 锁反转死锁
-    ├── diag-dll-load.sh            # 统计 DLL 重复加载与缺失
-    ├── diag-thread-stack.sh        # 卡死时抓 /proc 线程等待点（无需 ptrace）
-    ├── diag-window-click.sh        # 抓窗口点击命中事件（还原按钮问题）
-    └── new-app-launcher.sh         # 为新软件生成完整启动器骨架
+    ├── probe-32bit.sh              # 32 位实跑探针
+    ├── install-ucrt-fwd.sh         # UCRT API-set 转发器
+    ├── fix-dll-case.sh             # DLL 大写名硬链接
+    ├── wine-nobus.sh               # D-Bus 死锁规避
+    ├── diag-dll-load.sh            # DLL 重复加载/缺失
+    ├── diag-thread-stack.sh        # 线程等待点
+    ├── diag-window-click.sh        # 窗口点击命中
+    ├── new-app-launcher.sh         # 启动器骨架
+    ├── new-case.sh                 # 新建实测案例
+    └── case-index.py               # 生成/校验 cases 索引
 ```
 
 ### 脚本速查
@@ -187,8 +200,11 @@ wine-pro-app-adapter/
 | `diag-thread-stack.sh` | 卡死时抓每个线程的 wchan/syscall/state，区分自旋与锁等待 | `--process Origin64.exe --twice` |
 | `diag-window-click.sh` | 抓 `WM_SYSCOMMAND`/`handle_nc_hit_test`，定位还原按钮命不中 | `--prefix --exe --vdesk 名字,WxH` |
 | `new-app-launcher.sh` | 生成含五层关卡实现的新软件启动器 | `--name --prefix --exe --vdesk WxH --arch` |
+| `probe-32bit.sh` | 32 位能力实跑探针（唯一可信判据） | `--wine --prefix --timeout` |
+| `new-case.sh` | 从模板新建实测案例 | `--app "<名称>" --slug <slug>` |
+| `case-index.py` | 生成/校验 `cases/README.md` 索引 | `--write` / `--check` / `--strict` |
 
-所有脚本：`set -uo pipefail`（**刻意不用 `set -e`**，原因见 SKILL.md 原则 7）、参数化、无硬编码路径、`bash -n` 全过、在真实 Neutron Wine 11.10 环境实测。
+所有脚本：`set -uo pipefail`（**刻意不用 `set -e`**，原因见 SKILL.md 关键原则）、参数化、无硬编码路径、`bash -n` 与 shellcheck 全过、在真实 Neutron Wine 11.10 环境实测。
 
 ---
 
@@ -266,7 +282,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 - **厂商官方不支持**：Autodesk 官方声明 Wine 不在支持范围；Adobe/Dassault 从未提供 Linux 桌面版。本 skill 能让软件跑起来，但不等于有稳定性保证。
 - **vendor 文档只覆盖 4 个产品**：AutoCAD、Photoshop、CATIA、Origin。**SolidWorks 等同厂商其它产品未被覆盖**——只可复用跨软件通用项（虚拟桌面、UCRT 三件套、DLL 大小写、Wayland app_id），产品专属 workaround（如 CATIA 的 `ClientSideGraphics=N`）不可套用，必须回 [AppDB](https://appdb.winehq.org) 现查。
-- **scripts 在 Neutron Wine 11.10-240（Wayland/AMD）实测**，标准 Wine 应兼容但未逐一验证。详见 [`references/compatibility.md`](references/compatibility.md) 的环境快照。
+- **scripts 在 Neutron Wine 11.10-240（Wayland/AMD + NVIDIA DXVK）实测**，标准 Wine 应兼容但未逐一验证。详见 [`references/compatibility.md`](references/compatibility.md) 的环境快照。
 - 定制 Wine（如 Neutron）的 prefix 上**禁止 `wineboot -u`**——会 revert patched natives（dwrite/dcomp/dxcore），图形栈退回原状。
 - **版本矩阵会过期**。AppDB 评级和厂商立场随时间变化，`compatibility.md` 中标了核对时间，超过 6 个月请回 AppDB 复核。
 - **评分器是规则驱动，不是语义理解**。`grade.py` 能可靠抓住"用错工具/漏关键步骤/给了被禁止的建议"，但抓不住"逻辑正确但表述混乱"。这类仍需人工判读——所以保留了"待复核"这一档，判不了就标 `null` 而不假装通过。
@@ -289,7 +305,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 一键完成"验证 + 同步"：
 
 ```bash
-./dev-sync.sh          # 质量门 + 安装到 WorkBuddy（推荐）
+./dev-sync.sh          # 质量门 + 安装到已安装的 WorkBuddy/Claude/Qoder（推荐）
 ./dev-sync.sh --fast   # 只同步，跳过验证
 ```
 
@@ -302,10 +318,10 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 ```bash
 ./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals）
 ./validate.sh --quick  # 跳过官方校验器（未装 skills-ref 时）
-./evals/run-evals.sh   # 评测集：6 场景 + 22 触发样本 + 评分器元测试
+./evals/run-evals.sh   # 评测集：14 场景 + 26 触发样本 + 评分器元测试
 ```
 
-校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 5000 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、官方 `skills-ref validate`、evals 结构一致性。
+校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`、evals 结构一致性。
 
 装官方校验器：`pip install skills-ref`
 
@@ -313,16 +329,16 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 ```bash
 ./evals/run-evals.sh            # 结构校验 + 评分器元测试（任何环境可跑，< 1 秒）
-./evals/run-evals.sh --list     # 列出 10 个场景 + 22 条触发样本
+./evals/run-evals.sh --list     # 列出 14 个场景 + 26 条触发样本
 ./evals/run-scenarios.sh        # 真实运行 + 打分（自动探测 agent CLI）
 ./evals/run-scenarios.sh --transcripts <dir>   # 只给已有回答打分
 ```
 
-**三层设计**：① 静态校验——schema 合规、断言引用的文件是否存在、description 是否覆盖核心术语；② **评分器元测试**——用 6 份模拟回答验证 `grade.py` 本身没坏；③ 真实运行与打分。前两层不依赖任何 agent CLI。
+**三层设计**：① 静态校验——schema 合规、断言引用的文件是否存在、description 是否覆盖核心术语；② **评分器元测试**——用 14 份模拟回答验证 `grade.py` 本身没坏；③ 真实运行与打分。前两层不依赖任何 agent CLI。
 
 评分器 `grade.py` 输出官方 `grading.json` 格式，采用三档判定：**显式规则**（`checks.json`，20 条）→ **自动提取**（技术标识符 + 中文锚点）→ **无法判定**（标 `null`，不计入通过率，待人工复核）。判不了就诚实标 null，不做假绿灯。
 
-10 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、**Steam 游戏负向场景**（引导到 Proton），以及 locale / app_id / 黑屏 / 启动器生成四个高频故障。
+14 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、**Steam 游戏负向场景**（引导到 Proton）、locale / app_id / 黑屏 / 启动器生成，以及 Audition/mudhut 离线安装、图标/DING 索引、winetricks 权限边界、案例自进化。
 
 **元测试已经抓出两个真 bug**：`checks.json` 键与断言文本不一致导致规则静默失效、`winecfg` 因纯小写未被提取导致负向断言失效。详见 [`evals/README.md`](evals/README.md)。
 
@@ -336,8 +352,18 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 6. **通用化、可复用**——脚本零硬编码，全部参数驱动
 7. **单一真源 + 薄适配层**——核心只在 `SKILL.md`/`references/`，各 agent 的规则文件只写 redirect，不复制正文
 
+## 自进化 / Self-evolving
+
+这个 skill 不是一次性文档，而是会随每次真实安装变厚：
+
+- `references/cases/`：每个软件一份实测档案（environment / 症状 / 根因 / 修复 / 验证 / confidence / last_verified）。
+- `scripts/new-case.sh`：从模板新建 case；`scripts/case-index.py --write` 生成索引，`--check` 校验一致性，超过 180 天标 stale。
+- `references/evolution.md`：证据驱动、人工门禁的进化协议；agent 负责观察、记录、提 PR，人负责判断、合并、发布。
+- 每次真实 bug 都要加一条 `evals.json` 回归断言，防止修好又退化。
+
 ## 相关项目 / Related
 
+- [Neutron](https://github.com/Nico-LaFoucate/Neutron) —— Adobe CC 的 patched Wine 运行时与 Mud Hut
 - [origin-for-linux](https://github.com/TPoemr/origin-for-linux) —— 本项目实战案例的完整排查记录
 - [autocad-for-linux](https://github.com/TPoemr/autocad-for-linux) —— AutoCAD 2025 适配实战
 - [WineHQ AppDB](https://appdb.winehq.org) / [Wine Bug Tracker](https://bugs.winehq.org) / [winetricks](https://github.com/Winetricks/winetricks)

@@ -10,13 +10,16 @@
 # 用法：
 #   ./install.sh                      # 自动探测本机已装的 agent，逐个询问
 #   ./install.sh --agent claude       # 只装 Claude Code
+#   ./install.sh --agent qoder        # 只装 Qoder（~/.qoder-cn/skills/）
 #   ./install.sh --agent workbuddy    # 只装 WorkBuddy
 #   ./install.sh --agent project      # 装到当前项目（.claude/skills + .github + .cursor）
+#   ./install.sh --agent agentsmd DIR # 在指定目录放 AGENTS.md（Codex/Cursor/...）
 #   ./install.sh --list               # 列出可安装的目标与路径
 #   ./install.sh --uninstall          # 从已探测到的位置移除
 #
 # 支持的目标：
 #   claude      ~/.claude/skills/wine-pro-app-adapter          （Claude Code 个人级）
+#   qoder       ~/.qoder-cn/skills/wine-pro-app-adapter        （Qoder CN 个人级）
 #   workbuddy   ~/.workbuddy/skills/wine-pro-app-adapter       （注入 agent_created）
 #   project     ./.claude/skills/ + ./.cursor/rules/ + ./.github/copilot-instructions.md
 #   agentsmd    在指定目录放 AGENTS.md（Codex/Cursor/Windsurf/Gemini/Aider/Zed 等）
@@ -35,7 +38,7 @@ warn() { printf '  ⚠️  %s\n' "$*" >&2; }
 err()  { printf '  ❌ %s\n' "$*" >&2; }
 
 usage() {
-    sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^# 退出码/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # ---------------------------------------------------------------- 校验源
@@ -110,6 +113,16 @@ install_claude() {
     say "→ Claude Code（个人级）: $dest"
     if copy_skill "$dest"; then
         ok "已安装。Claude Code 会按 description 自动触发，或用 /wine-pro-app-adapter 调用"
+    else
+        err "安装失败"; return 1
+    fi
+}
+
+install_qoder() {
+    local dest="$HOME/.qoder-cn/skills/$SKILL_NAME"
+    say "→ Qoder CN（个人级）: $dest"
+    if copy_skill "$dest"; then
+        ok "已安装。Qoder 会按 description 自动触发，或从技能列表里选择"
     else
         err "安装失败"; return 1
     fi
@@ -248,6 +261,7 @@ EOF
 detect_agents() {
     local found=()
     [ -d "$HOME/.claude" ]    && found+=(claude)
+    [ -d "$HOME/.qoder-cn" ]  && found+=(qoder)
     [ -d "$HOME/.workbuddy" ] && found+=(workbuddy)
     [ -d "$HOME/.codex" ]     && found+=(agentsmd)
     [ -d "$HOME/.cursor" ]    && found+=(agentsmd)
@@ -264,9 +278,10 @@ detect_agents() {
 list_targets() {
     say "可安装目标："
     say "  claude     ~/.claude/skills/$SKILL_NAME        Claude Code 个人级"
+    say "  qoder      ~/.qoder-cn/skills/$SKILL_NAME      Qoder CN 个人级"
     say "  workbuddy  ~/.workbuddy/skills/$SKILL_NAME     WorkBuddy（自动注入 agent_created）"
     say "  project    ./.claude/skills + .cursor/rules + .github + AGENTS.md"
-    say "  agentsmd   在目标目录放 AGENTS.md（Codex/Cursor/Windsurf/Gemini/Aider/Zed 等）"
+    say "  agentsmd   DIR/AGENTS.md（Codex/Cursor/Windsurf/Gemini/Aider/Zed 等）"
     say ""
     say "本机探测结果："
     detect_agents | sed 's/^/  /' || true
@@ -276,7 +291,8 @@ uninstall() {
     say "卸载 $SKILL_NAME："
     local removed=0
     # 目录副本：个人级两处 + 项目级核心副本与 symlink
-    for d in "$HOME/.claude/skills/$SKILL_NAME" "$HOME/.workbuddy/skills/$SKILL_NAME" \
+    for d in "$HOME/.claude/skills/$SKILL_NAME" "$HOME/.qoder-cn/skills/$SKILL_NAME" \
+             "$HOME/.workbuddy/skills/$SKILL_NAME" \
              "$PWD/.agents/skills/$SKILL_NAME" "$PWD/.claude/skills/$SKILL_NAME"; do
         if [ -L "$d" ]; then
             rm -f "$d" && ok "已移除 symlink $d" && removed=$((removed+1))
@@ -305,11 +321,11 @@ PY
             fi
         fi
     done
-    # copilot-instructions.md 是整份 AGENTS.md 的复制，仅在确认含本 skill 标记时删
+    # copilot-instructions.md 可能是用户已有文件，不能凭“包含 skill 名”就删。
+    # 只提示，由用户确认后手动处理。
     if [ -f "$PWD/.github/copilot-instructions.md" ] \
        && grep -q 'wine-pro-app-adapter' "$PWD/.github/copilot-instructions.md" 2>/dev/null; then
-        rm -f "$PWD/.github/copilot-instructions.md" \
-            && ok "已移除 .github/copilot-instructions.md" && removed=$((removed+1))
+        warn ".github/copilot-instructions.md 含有本 skill 内容，但可能混有其它内容，未自动删除；请手动检查"
     fi
     [ "$removed" -eq 0 ] && say "  （没有找到已安装的副本）"
     warn ".aider.conf.yml 的 read: [AGENTS.md] 未自动移除（可能与其它 skill 共用），如需请手动删"
@@ -317,14 +333,15 @@ PY
 
 # ---------------------------------------------------------------- 主流程
 main() {
-    local agent=""
+    local agent="" target=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --agent)      agent="${2:-}"; shift 2 ;;
             --list)       check_source; list_targets; exit 0 ;;
             --uninstall)  uninstall; exit 0 ;;
             -h|--help)    usage; exit 0 ;;
-            *)            err "未知参数: $1"; usage >&2; exit 2 ;;
+            -*)           err "未知参数: $1"; usage >&2; exit 2 ;;
+            *)            target="$1"; shift ;;
         esac
     done
 
@@ -333,9 +350,10 @@ main() {
     if [ -n "$agent" ]; then
         case "$agent" in
             claude)    install_claude ;;
+            qoder)     install_qoder ;;
             workbuddy) install_workbuddy ;;
             project)   install_project ;;
-            agentsmd)  install_agentsmd "${2:-$PWD}" ;;
+            agentsmd)  install_agentsmd "${target:-$PWD}" ;;
             *)         err "未知目标: $agent"; list_targets >&2; exit 2 ;;
         esac
         exit $?
@@ -352,6 +370,7 @@ main() {
         [ -z "$t" ] && continue
         case "$t" in
             claude)    install_claude    || failed=1 ;;
+            qoder)     install_qoder     || failed=1 ;;
             workbuddy) install_workbuddy || failed=1 ;;
             agentsmd)  install_agentsmd "$PWD" || failed=1 ;;
         esac
@@ -359,7 +378,7 @@ main() {
     done <<< "$targets"
 
     say "完成。验证方式："
-    say "  Claude Code / WorkBuddy: 直接提需求，看是否自动触发"
+    say "  Claude Code / Qoder / WorkBuddy: 直接提需求，看是否自动触发"
     say "  其它 agent: 启动后问「这个项目有哪些可用 skill」"
     exit "$failed"
 }

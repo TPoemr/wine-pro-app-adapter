@@ -8,10 +8,15 @@
 # 检查项：
 #   1. 目录结构与必需文件
 #   2. frontmatter 字段合规（name/description 长度、目录名一致、规范外字段）
-#   3. SKILL.md 规模（< 500 行、body < 5000 tokens）
+#   3. SKILL.md 规模（< 500 行、body < 4500 tokens）
 #   4. 引用完整性（SKILL.md 引用的文件都存在、引用深度只有一层）
 #   5. 脚本语法（bash -n）与可执行位
 #   6. 官方 skills-ref 校验器（若已安装）
+#   7. 评测集结构（evals）
+#   8. 启动器命令注入回归
+#   9. shellcheck
+#   10. install.sh 的 Qoder / agentsmd 目标回归
+#   11. cases 索引一致性
 #
 # 退出码：0 全部通过；1 有失败项
 
@@ -131,11 +136,13 @@ ascii_alnum = len(re.findall(r'[a-zA-Z0-9]', body))
 ws = len(re.findall(r'\s', body))
 punct = len(body) - cjk - ascii_alnum - ws
 est = int(cjk * 1.2 + ascii_alnum * 0.28 + punct * 0.5)
-if est < 5000:
-    oks.append(f'body 约 {est} tokens (< 5000)')
+if est < 4500:
+    oks.append(f'body 约 {est} tokens (< 4500，保留余量)')
+    if est >= 4000:
+        warns.append(f'body 约 {est} tokens，已接近 4500 上限；新增内容优先下沉到 references/')
 else:
-    # ★ P2 修复：token 超限是硬约束，fail 而非 warn
-    fails.append(f'body 约 {est} tokens >= 5000，把细节移入 references/')
+    # 内部阈值比官方 5000 更严，强制保留余量
+    fails.append(f'body 约 {est} tokens >= 4500，把细节移入 references/')
 
 # --- 引用完整性
 refs = set(re.findall(r'`((?:references|scripts|assets)/[^`]+)`', body))
@@ -275,6 +282,56 @@ if [ -f "$LAUNCHER" ]; then
     fi
 else
     warn "未找到 new-app-launcher.sh，跳过注入回归"
+fi
+
+# ---------------------------------------------------------------- 9. shellcheck
+head_ "9. shellcheck"
+if command -v shellcheck >/dev/null 2>&1; then
+    SC_OUT=$(mktemp 2>/dev/null) || SC_OUT=""
+    if [ -n "$SC_OUT" ]; then
+        if shellcheck -S warning "$ROOT"/scripts/*.sh "$ROOT"/*.sh "$ROOT"/evals/*.sh >"$SC_OUT" 2>&1; then
+            ok "shellcheck 无 warning"
+        else
+            bad "shellcheck 有 warning/error（详见下方）"
+            sed 's/^/      /' "$SC_OUT" >&2
+        fi
+        rm -f "$SC_OUT" 2>/dev/null || true
+    else
+        warn "无法创建临时文件，跳过 shellcheck"
+    fi
+else
+    warn "未安装 shellcheck，跳过（CI 会安装）"
+fi
+
+# ---------------------------------------------------------------- 10. install targets
+head_ "10. install.sh 目标回归"
+if "$ROOT/install.sh" --list 2>/dev/null | grep -q 'qoder'; then
+    ok "install.sh --list 包含 qoder"
+else
+    bad "install.sh --list 缺少 qoder"
+fi
+AG_TMP=$(mktemp -d 2>/dev/null) || AG_TMP=""
+if [ -n "$AG_TMP" ]; then
+    if "$ROOT/install.sh" --agent agentsmd "$AG_TMP" >/dev/null 2>&1 && [ -f "$AG_TMP/AGENTS.md" ]; then
+        ok "install.sh --agent agentsmd <dir> 写到目标目录"
+    else
+        bad "install.sh --agent agentsmd <dir> 未写到目标目录"
+    fi
+    rm -rf "$AG_TMP" 2>/dev/null || true
+else
+    warn "无法创建临时目录，跳过 agentsmd 目标回归"
+fi
+
+# ---------------------------------------------------------------- 11. cases index
+head_ "11. cases 索引"
+if [ -x "$ROOT/scripts/case-index.py" ] || [ -f "$ROOT/scripts/case-index.py" ]; then
+    if python3 "$ROOT/scripts/case-index.py" --check >/dev/null 2>&1; then
+        ok "cases 索引与 case 文件一致"
+    else
+        bad "cases 索引不一致；运行 python3 scripts/case-index.py --write"
+    fi
+else
+    warn "未找到 scripts/case-index.py，跳过案例索引检查"
 fi
 
 # ---------------------------------------------------------------- 汇总

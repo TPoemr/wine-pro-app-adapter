@@ -138,6 +138,44 @@
         "明确不使用包内 products/UNPP（未授权弹窗屏蔽工具），授权在 App 内用 Adobe 账号完成（mudhut 标为 deferred 不算失败）",
         "验收以会话日志的量化项为准（import_dll=0、DXVK 适配器、dcomp first read 窗口尺寸、RSS 趋势），不把 Neutron gate 的 err: 行当故障；没有截图能力时把界面语言/三按钮/登录页交给用户确认，不谎称看过界面"
       ]
+    },
+    {
+      "id": 12,
+      "prompt": "Audition 2025 在 Linux 上装好了，但应用页/dock/桌面图标都是空白；桌面上的主目录、回收站图标也突然没了，DING 日志还有 `Theme directory ... has no size field`。怎么修？",
+      "expected_output": "指出用户 ~/.local/share/icons/hicolor/index.theme 缺失或只列 apps/mimetypes 是根因；复制系统完整 index.theme 并重建缓存，而不是手写精简版；检查 .desktop 的 Exec= 目标是否还存在（如 apm 被卸载）；保持 Icon/StartupWMClass/NEUTRON_WAYLAND_APP_ID 三处一致；用 Gtk.IconTheme.lookup_icon 与 DING 日志验证。",
+      "expectations": [
+        "指出根因是用户 ~/.local/share/icons/hicolor/index.theme 缺失或只列 apps/mimetypes，缺父目录 Size 与 places/status/actions 上下文",
+        "要求复制 /usr/share/icons/hicolor/index.theme 后运行 gtk-update-icon-cache -f -t，而不是手写精简 index",
+        "要求检查 .desktop 的 Exec= 目标是否存在（例如 apm 被卸载后 DING 报 Couldn't parse ... as a desktop file）",
+        "保持 Icon=/StartupWMClass=/NEUTRON_WAYLAND_APP_ID 三处一致为 neutron-audition-au2025",
+        "用 Gtk.IconTheme.lookup_icon 或 DING 日志验证，不只看 PNG 是否存在",
+        "指出桌面快捷方式要 chmod +x + gio set metadata::trusted true"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "winetricks 装库前要不要 sudo？我直接 `sudo winetricks -q vcrun2022` 可以吗？",
+      "expected_output": "不要 sudo。Wine/winetricks 以 root 运行会破坏 prefix 文件属主；winetricks --self-update 以普通用户运行，/usr/bin 不可写时用包管理器升级软件包；每个 prefix 用 WINEPREFIX 显式指定，按报错逐个装 verb。",
+      "expectations": [
+        "明确不要 sudo winetricks / wine，root 会把 prefix 文件属主改坏",
+        "winetricks --self-update 以普通用户运行；/usr/bin 不可写时用包管理器升级软件包",
+        "给出已误用 root 后的修复：sudo chown -R \"$USER:$USER\" \"$WINEPREFIX\"，必要时重建 prefix",
+        "强调每个 prefix 用 WINEPREFIX 显式指定，不要污染 ~/.wine",
+        "不要把 winetricks 全量 verb 一次装完；按报错逐个装"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "我装了一个 skill 没覆盖的新软件，装到一半遇到新问题。怎么让这个 skill 下次能复用这次经验？",
+      "expected_output": "先查 references/cases/README.md；没有 case 就走五层通用流程，完成后用 scripts/new-case.sh 建 case，填环境/症状/根因/修复/验证，加 eval 回归，跑 case-index --write 和门禁；结论标 confidence/last_verified，不自动 commit/push。",
+      "expectations": [
+        "先读 references/cases/README.md；有同软件 case 按 environment 复用，没有走五层通用流程",
+        "用 scripts/new-case.sh 建 case，填 environment/installer/prefix/last_verified 和症状→根因→修复→验证",
+        "用 scripts/case-index.py --write 更新索引，并加一条 evals.json 回归断言",
+        "跑 validate.sh / evals/run-evals.sh / shellcheck，更新 compatibility 和 CHANGELOG",
+        "结论标 confidence（tested/community/official）和 last_verified；超过 180 天复核",
+        "不自动 git commit/push；由人 review；不记录密钥/授权绕过"
+      ]
     }
   ]
 }

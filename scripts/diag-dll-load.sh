@@ -125,8 +125,9 @@ find_wine_bin() {
     if [ -n "$root" ]; then
         local ver="${NEUTRON_WINE_VERSION:-}"
         if [ -z "$ver" ]; then
-            ver=$(ls "$root"/xdg/data/neutron/runtimes/ 2>/dev/null \
-                  | grep '^neutron-wine-' | head -1 | sed 's/^neutron-wine-//' || true)
+            ver=$(find "$root/xdg/data/neutron/runtimes" -maxdepth 1 -mindepth 1 -type d \
+                  -name 'neutron-wine-*' -printf '%f\n' 2>/dev/null \
+                  | sort -V | head -1 | sed 's/^neutron-wine-//' || true)
         fi
         cand="$root/xdg/data/neutron/runtimes/neutron-wine-$ver/bin"
         if [ -x "$cand/wine" ]; then echo "$cand"; return; fi
