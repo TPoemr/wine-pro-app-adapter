@@ -28,7 +28,7 @@
 
 **未验证**：标准 Wine（upstream）、Wine-Staging、Proton、X11 会话。NVIDIA 独显只在 Audition 2025 上实测（DXVK）；Origin/AutoCAD 的 AMD 结论不要直接外推到 NVIDIA。
 
-> **Wine 11 变化**：新 WoW64（现有 64 位 prefix 可用 `WINEARCH=wow64`；纯 `win32` 已弃用）、NTSync 需要内核 ≥6.14 与 `/dev/ntsync`、Wayland 驱动仍属实验性。升级前按 §4 备份/克隆 prefix。
+> **Wine 11 变化**：新 WoW64 完成（没有 `wine64` loader；`WINEARCH=win32` 被拒绝，旧 win32 prefix 必须重建并重装；64 位 prefix 可直接跑 32 位 PE）、NTSync 需要内核 ≥6.14 与 `/dev/ntsync`、Wayland 驱动仍属实验性。**16 位程序的 WoW64 thunk 仍有已知回归（Bug 60389）**。升级前按 §4 备份/克隆 prefix；迁移细节见 `community-issues` §1。
 
 ---
 
@@ -108,6 +108,11 @@
 | **10.11 / 10.12** | AutoCAD 2025 `RpcSs` 服务启动失败 | AutoCAD 2025 | 早期归因于 Bug 58554，但该 bug **已按配置问题关闭（INVALID）**；实际更可能是缺失系统组件，回 AppDB 现查 |
 | **10.16** | AutoCAD 2018 不可安装 | AutoCAD 2018 | AppDB Garbage |
 | **3.0** | Photoshop 3.0 Garbage | Photoshop | — |
+| **11.0** | 新 WoW64 移除 `wine64`，`WINEARCH=win32` 被拒绝 | 所有旧 win32 prefix | 备份后重建 64 位 prefix 并重装；真 32 位环境改用 split/32 位构建 |
+| **11.17–11.18** | 新 WoW64 的 16 位安装器 thunk 崩溃（固定偏移空指针） | 16 位安装器 | Bug 60389；换经典 WoW64/32 位构建或升到含修复的版本 |
+| **11.20** | 启动即崩溃/段错误回归 | 全应用 | 升到 11.21+ |
+| **11.21** | 修复 11.20 启动崩溃；改进 32 位 OpenGL | 32 位 3D 应用 | 可作为 11.x 收尾版本 |
+| **12.0-rc1** | 当前开发版；NVIDIA Vulkan 下 DX11 性能回归已修 | — | 生产环境优先 11.21 稳定分支 |
 
 ---
 

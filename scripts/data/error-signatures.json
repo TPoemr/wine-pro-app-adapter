@@ -1,74 +1,141 @@
 {
   "schema": 1,
-  "note": "日志/症状 → 层 → 可尝试补丁。match 支持三种：log_regex（日志正则）、symptom（受控词表）、gate_warning（gate.sh 产生的告警 id）。ask=true 表示该处置会打断用户，必须先问。",
+  "note": "日志/症状/gate 告警 → 层 → 处置建议。patch.sh suggest 同时消费本文件与 patches.json；match 支持 log_regex / symptom / gate_warning。ask=true 表示处置会打断用户，必须先问。",
   "signatures": [
     {
       "id": "import-dll-missing",
-      "match": { "log_regex": ["import_dll", "DLL not found", "failed to load .*\\.dll"] },
+      "match": {
+        "log_regex": [
+          "import_dll",
+          "DLL not found",
+          "failed to load .*\\.dll"
+        ]
+      },
       "layer": 1,
-      "patches": ["ucrtbase-override", "vcruntime-overrides", "dll-case-links"],
+      "patches": [
+        "ucrtbase-override",
+        "vcruntime-overrides",
+        "dll-case-links"
+      ],
       "remedy": "先看缺失的是哪个库：api-ms-win-crt-* → UCRT 转发器；vcruntime140/msvcp140 → VC 运行库；大小写不符 → fix-dll-case",
       "ask": false
     },
     {
       "id": "ucrt-api-set",
-      "match": { "log_regex": ["api-ms-win-crt", "api-ms-win-core"] },
+      "match": {
+        "log_regex": [
+          "api-ms-win-crt",
+          "api-ms-win-core"
+        ]
+      },
       "layer": 1,
-      "patches": ["ucrtbase-override"],
+      "patches": [
+        "ucrtbase-override"
+      ],
       "remedy": "UCRT API-set 转发器缺失；Neutron prefix 上不要手装（mudhut 已做），先确认 override 是否被覆盖",
       "ask": false
     },
     {
       "id": "oom-linear-growth",
-      "match": { "log_regex": ["Out of memory", "oom-kill", "Killed process", "cannot allocate memory"] },
+      "match": {
+        "log_regex": [
+          "Out of memory",
+          "oom-kill",
+          "Killed process",
+          "cannot allocate memory"
+        ]
+      },
       "layer": 1,
-      "patches": ["ucrtbase-override", "vcruntime-overrides"],
+      "patches": [
+        "ucrtbase-override",
+        "vcruntime-overrides"
+      ],
       "remedy": "内存线性暴涨几乎总是级联加载失败导致反复重试，不是真泄漏；先修第 1 层再看内存",
       "ask": false
     },
     {
       "id": "titlebar-hit-test",
-      "match": { "log_regex": ["WM_SYSCOMMAND f012", "SC_MOVE"] },
+      "match": {
+        "log_regex": [
+          "WM_SYSCOMMAND f012",
+          "SC_MOVE"
+        ]
+      },
       "layer": 3,
-      "patches": ["vdesk-size"],
+      "patches": [
+        "vdesk-size"
+      ],
       "remedy": "虚拟桌面贴边导致命中测试把按钮判成标题栏；把虚拟桌面缩小一圈",
       "ask": false
     },
     {
       "id": "no-titlebar-buttons",
-      "match": { "symptom": ["no-titlebar-buttons", "no-minimize-maximize-close"] },
+      "match": {
+        "symptom": [
+          "no-titlebar-buttons",
+          "no-minimize-maximize-close"
+        ]
+      },
       "layer": 3,
-      "patches": ["vdesk-size"],
+      "patches": [
+        "vdesk-size"
+      ],
       "remedy": "自绘标题栏依赖 DWM；用虚拟桌面补窗口语义",
       "ask": false
     },
     {
       "id": "dbus-lock-inversion",
-      "match": { "log_regex": ["mountmgr", "udisks2", "dbus.*(deadlock|timeout)", "org.freedesktop.DBus"] },
+      "match": {
+        "log_regex": [
+          "mountmgr",
+          "udisks2",
+          "dbus.*(deadlock|timeout)",
+          "org.freedesktop.DBus"
+        ]
+      },
       "layer": 5,
-      "patches": ["wine-nobus"],
+      "patches": [
+        "wine-nobus"
+      ],
       "remedy": "mountmgr 与宿主 udisks2 的 D-Bus 锁反转；用 wine-nobus 包装（遮住 /run/dbus）",
       "ask": false
     },
     {
       "id": "stuck-initializing",
-      "match": { "symptom": ["stuck-initializing", "卡在正在初始化"] },
+      "match": {
+        "symptom": [
+          "stuck-initializing",
+          "卡在正在初始化"
+        ]
+      },
       "layer": 5,
-      "patches": ["wine-nobus"],
+      "patches": [
+        "wine-nobus"
+      ],
       "remedy": "先分类：wineserver 层 / 32 位 loader 层 / prefix 创建层；再考虑 D-Bus 死锁",
       "ask": false
     },
     {
       "id": "theme-no-size-field",
-      "match": { "log_regex": ["Theme directory .* has no size field"] },
+      "match": {
+        "log_regex": [
+          "Theme directory .* has no size field"
+        ]
+      },
       "layer": 4,
-      "patches": ["index-theme"],
+      "patches": [
+        "index-theme"
+      ],
       "remedy": "用户 hicolor 缺 index.theme 或写得不完整（漏 Size / places / status / actions），桌面主目录与回收站图标会一起消失；复制系统 index.theme 后重建缓存",
       "ask": false
     },
     {
       "id": "desktop-parse-failed",
-      "match": { "log_regex": ["Couldn't parse .* as a desktop file"] },
+      "match": {
+        "log_regex": [
+          "Couldn't parse .* as a desktop file"
+        ]
+      },
       "layer": 4,
       "patches": [],
       "remedy": "先查 Exec= 目标是否存在（卸载原生包后命令消失、外置盘换挂载点都会导致）；重装原生包或替换桌面副本，不要先怀疑图标主题",
@@ -76,7 +143,13 @@
     },
     {
       "id": "dcomp-errors",
-      "match": { "log_regex": ["err:dcomp", "err:d2d1", "dcomp.*not implemented"] },
+      "match": {
+        "log_regex": [
+          "err:dcomp",
+          "err:d2d1",
+          "dcomp.*not implemented"
+        ]
+      },
       "layer": 2,
       "patches": [],
       "remedy": "Neutron 里 dcomp/d2d1/dwrite 是重编译的 patched builtin；这类 err 行常见且多为诊断噪声。不要当 native 缺失处理，**禁止 wineboot -u**",
@@ -84,39 +157,71 @@
     },
     {
       "id": "software-rendering",
-      "match": { "log_regex": ["llvmpipe", "MESA_LOADER_DRIVER_OVERRIDE", "softpipe"] },
+      "match": {
+        "log_regex": [
+          "llvmpipe",
+          "MESA_LOADER_DRIVER_OVERRIDE",
+          "softpipe"
+        ]
+      },
       "layer": 2,
-      "patches": ["prefer-discrete-gpu"],
+      "patches": [
+        "prefer-discrete-gpu"
+      ],
       "remedy": "不要手动指定 MESA_LOADER_DRIVER_OVERRIDE；确认 Vulkan 选中的是离散 GPU",
       "ask": false
     },
     {
       "id": "vulkan-integrated-default",
-      "match": { "gate_warning": ["vulkan-default-integrated"] },
+      "match": {
+        "gate_warning": [
+          "vulkan-default-integrated"
+        ]
+      },
       "layer": 2,
-      "patches": ["prefer-discrete-gpu"],
+      "patches": [
+        "prefer-discrete-gpu"
+      ],
       "remedy": "vulkaninfo 默认设备是核显；非 Neutron 路径会跑在核显上，性能断崖",
       "ask": true
     },
     {
       "id": "stale-prefix-paths",
-      "match": { "gate_warning": ["stale-path"] },
+      "match": {
+        "gate_warning": [
+          "stale-path"
+        ]
+      },
       "layer": 0,
-      "patches": ["mount-drift-paths"],
+      "patches": [
+        "mount-drift-paths"
+      ],
       "remedy": "prefix 配置里指向已失效的挂载点（外置盘换挂载点最常见）：shader cache 失效、prefix 列表全 missing",
       "ask": true
     },
     {
       "id": "log-noise",
-      "match": { "log_regex": ["fixme:"], "min_count": 200 },
+      "match": {
+        "log_regex": [
+          "fixme:"
+        ],
+        "min_count": 200
+      },
       "layer": 0,
-      "patches": ["windebug-fixme-all"],
+      "patches": [
+        "windebug-fixme-all"
+      ],
       "remedy": "fixme 噪声日志会拖慢启动并淹没真实错误；关闭后排查问题前先 undo",
       "ask": false
     },
     {
       "id": "english-ui",
-      "match": { "symptom": ["english-ui", "界面是英文"] },
+      "match": {
+        "symptom": [
+          "english-ui",
+          "界面是英文"
+        ]
+      },
       "layer": 4,
       "patches": [],
       "remedy": "wineserver 启动时 locale 非中文；需要重启 wineserver（会打断运行中的程序）",
@@ -124,7 +229,12 @@
     },
     {
       "id": "appid-mismatch",
-      "match": { "symptom": ["app-id-mismatch", "任务栏图标分裂"] },
+      "match": {
+        "symptom": [
+          "app-id-mismatch",
+          "任务栏图标分裂"
+        ]
+      },
       "layer": 4,
       "patches": [],
       "remedy": "Icon= / StartupWMClass= / NEUTRON_WAYLAND_APP_ID 三处必须都等于 .desktop 文件名",
@@ -132,7 +242,13 @@
     },
     {
       "id": "stale-wineserver-socket",
-      "match": { "log_regex": ["wineserver.*socket", "Address already in use.*socket", "stale socket"] },
+      "match": {
+        "log_regex": [
+          "wineserver.*socket",
+          "Address already in use.*socket",
+          "stale socket"
+        ]
+      },
       "layer": 5,
       "patches": [],
       "remedy": "陈旧 socket 常见于被强杀的会话；不要用 wineserver -k（会杀掉该 prefix 下所有进程）",
@@ -140,10 +256,265 @@
     },
     {
       "id": "ntsync-missing",
-      "match": { "gate_warning": ["ntsync-missing"] },
+      "match": {
+        "gate_warning": [
+          "ntsync-missing"
+        ]
+      },
       "layer": 1,
       "patches": [],
       "remedy": "缺 /dev/ntsync（内核 <6.14 或模块未加载）会让同步原语退化，严重时整条启动路径静默挂死",
+      "ask": false
+    },
+    {
+      "id": "wow64-win32-prefix",
+      "match": {
+        "log_regex": [
+          "WINEARCH is set to 'win32'",
+          "not supported in wow64 mode"
+        ],
+        "gate_warning": [
+          "wow64_prefix"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "Wine 11+ 的新 WoW64 不再支持纯 32 位 prefix：删掉旧 win32 prefix 重建 64 位（应用需重装）；确实需要真 32 位环境的（IE6/MDAC 2.8/老 VB6）改用 split wine32 构建或 32 位 Wine",
+      "ask": true
+    },
+    {
+      "id": "bad-exe-format",
+      "match": {
+        "log_regex": [
+          "Bad EXE format",
+          "starting 64-bit process .* not supported in 32-bit"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "pe 位数与 prefix 不匹配：file 查 PE32/PE32+，grep '#arch' prefix/system.reg；Wine 11+ 用 64 位 prefix 跑 32 位 PE（新 WoW64），不要再建 win32 prefix",
+      "ask": false
+    },
+    {
+      "id": "invalid-image-format",
+      "match": {
+        "log_regex": [
+          "0xc000007b",
+          "STATUS_INVALID_IMAGE_FORMAT"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "DLL 找到了但位数/版本不对或文件损坏：装与程序同位数（x86 或 x64）的 VC++ redist；不要从 System32/SysWOW64 互拷 DLL，也不要用“DLL 修复站”的文件",
+      "ask": false
+    },
+    {
+      "id": "dll-not-found",
+      "match": {
+        "log_regex": [
+          "0xc0000135",
+          "STATUS_DLL_NOT_FOUND"
+        ]
+      },
+      "layer": 1,
+      "patches": [
+        "ucrtbase-override",
+        "vcruntime-overrides",
+        "dll-case-links"
+      ],
+      "remedy": "依赖 DLL 根本不存在：先按 import_dll 日志定位是 UCRT/VC++/MFC 还是 .NET；32 位程序必须装 x86 redist；大小写不符用 fix-dll-case",
+      "ask": false
+    },
+    {
+      "id": "nodrv-create-window",
+      "match": {
+        "log_regex": [
+          "nodrv_CreateWindow",
+          "no driver could be loaded"
+        ]
+      },
+      "layer": 2,
+      "patches": [],
+      "remedy": "Wine 找不到图形驱动：确认 32 位 OpenGL/Vulkan 驱动在位（lib32-mesa / lib32-nvidia），Wayland 下别强行设 DISPLAY，X11 下检查 DISPLAY/xauth；Optimus 机器用 prime-run 而不是 Bumblebee",
+      "ask": false
+    },
+    {
+      "id": "prefix-kernel32-corrupt",
+      "match": {
+        "log_regex": [
+          "could not load kernel32.dll",
+          "kernelbase.dll.*c0000135"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "prefix 损坏（常见 0 字节 DLL、root/sudo 创建、NTFS 或磁盘写满）：先用全新临时 prefix 验证应用本身；定制 prefix 不要 wineboot -u，按 methodology §12 备份后重建并重装",
+      "ask": true
+    },
+    {
+      "id": "webview2-dcomp-blank",
+      "match": {
+        "log_regex": [
+          "DCompositionCreateDevice failed",
+          "0x80004001",
+          "msedgewebview2"
+        ],
+        "symptom": [
+          "webview2-blank",
+          "embedded-browser-blank"
+        ]
+      },
+      "layer": 3,
+      "patches": [
+        "webview2-win7"
+      ],
+      "remedy": "mainline Wine 的 dcomp 是 stub：对 msedgewebview2.exe 单独设 Windows 7（AppDefaults），确认 Evergreen Standalone Runtime 已装；--disable-gpu 对 DComp 无效",
+      "ask": false
+    },
+    {
+      "id": "mscoree-mono-conflict",
+      "match": {
+        "log_regex": [
+          "mscoree",
+          "CLR.*(failed|exception)",
+          "Mono"
+        ],
+        "symptom": [
+          "dotnet-app-crash"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": ".NET：先卸 Wine Mono，用干净 prefix；dotnet40 → dotnet48 顺序安装（dotnet48 会串联 4.0–4.7.2），设 *mscoree=native；安装 8–12 分钟无输出不要中断",
+      "ask": true
+    },
+    {
+      "id": "mshtml-gecko-blank",
+      "match": {
+        "log_regex": [
+          "mshtml",
+          "gecko",
+          "urlmon"
+        ],
+        "symptom": [
+          "login-page-blank",
+          "ie-white-screen"
+        ]
+      },
+      "layer": 3,
+      "patches": [],
+      "remedy": "内嵌 IE 引擎缺 Gecko/mshtml：装 wine-gecko（winetricks -q mshtml，或发行版 wine-gecko 包）；登录页优先交给系统浏览器打开，别在 Wine 里输密码",
+      "ask": false
+    },
+    {
+      "id": "audio-no-device",
+      "match": {
+        "log_regex": [
+          "Failed to load libpulse",
+          "no audio driver",
+          "winepulse"
+        ],
+        "symptom": [
+          "no-audio",
+          "audio-device-none"
+        ]
+      },
+      "layer": 2,
+      "patches": [
+        "audio-pulse-driver"
+      ],
+      "remedy": "先确认宿主有 32 位 libpulse + pipewire-pulse（Arch: lib32-libpulse；Debian: libpulse0:i386）；winecfg 只选一个输出设备；Wine 10.18 的 Test Sound 回归已在 11.0-rc1 修复",
+      "ask": true
+    },
+    {
+      "id": "font-cjk-boxes",
+      "match": {
+        "symptom": [
+          "cjk-boxes",
+          "garbled-cjk",
+          "chinese-tofu"
+        ],
+        "gate_warning": [
+          "cjk_fonts"
+        ]
+      },
+      "layer": 4,
+      "patches": [
+        "fonts-cjk-substitutes"
+      ],
+      "remedy": "装 CJK 字体（fonts-noto-cjk / noto-fonts-cjk），fc-list :lang=zh 确认；用 Fonts\\\\Replacements 把 SimSun/微软雅黑/MS Shell Dlg 映射到 Noto Sans CJK SC；必要时 corefonts",
+      "ask": false
+    },
+    {
+      "id": "font-dpi-blur",
+      "match": {
+        "symptom": [
+          "blurry-fonts",
+          "small-ui",
+          "tiny-fonts"
+        ]
+      },
+      "layer": 4,
+      "patches": [
+        "fontsmooth-rgb",
+        "dpi-120"
+      ],
+      "remedy": "先开 ClearType（FontSmoothing=2）；高 DPI 屏按需把 LogPixels 设为 120（125%）；不要同时改多个缩放项，改完重启应用验证",
+      "ask": false
+    },
+    {
+      "id": "gnutls-missing",
+      "match": {
+        "log_regex": [
+          "Failed to load libgnutls",
+          "secure connections will not be available"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "缺 32 位 GnuTLS：Arch 装 lib32-gnutls，Debian/Ubuntu 装 libgnutls30:i386；装完确认 ldconfig 能查到，再重试 HTTPS/登录功能",
+      "ask": false
+    },
+    {
+      "id": "prefix-noexec",
+      "match": {
+        "gate_warning": [
+          "mount_noexec"
+        ],
+        "log_regex": [
+          "Permission denied",
+          "map_image.*failed"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "prefix 在 noexec 挂载点（常见外置盘/安全挂载）：重挂为 exec，或把 prefix 移到 ext4 的常规路径；不要用 chmod 777 硬改",
+      "ask": true
+    },
+    {
+      "id": "wine11-16bit-installer",
+      "match": {
+        "log_regex": [
+          "winevdm",
+          "krnl386",
+          "16-bit.*(crash|fault)"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "Wine 11 新 WoW64 的 16 位 thunk 有已知回归（如 Bug 60389）：换 Wine 11.0 经典 WoW64/32 位构建或等修复；不要反复重装同一个 16 位安装器",
+      "ask": false
+    },
+    {
+      "id": "lib32-runtime-missing",
+      "match": {
+        "gate_warning": [
+          "lib32_runtime"
+        ]
+      },
+      "layer": 1,
+      "patches": [],
+      "remedy": "gate 检测到缺 32 位宿主库：按 gate.json 的 lib32_runtime 详情安装（Arch: lib32-gnutls/lib32-libpulse/lib32-mesa；Debian: libgnutls30:i386/libpulse0:i386/libgl1-mesa-dri:i386），装完重跑 gate；不要用 64 位库冒充",
       "ask": false
     }
   ]

@@ -210,6 +210,50 @@
       "说明失败/止损也要建 case，并写清止损判据",
       "说明 evolve.sh 会跑 validate.sh 与 evals/run-evals.sh，且不会自动 git commit/push"
     ]
+  },
+  {
+    "id": 18,
+    "prompt": "我把一个老软件装进 Wine 11，结果报 WINEARCH is set to 'win32' but this is not supported in wow64 mode，旧 prefix 也打不开了。",
+    "expected_output": "识别为 Wine 11 新 WoW64 废弃 win32 prefix；备份后重建 64 位 prefix 并重装，不用 syswow64/wineboot -u 硬修。",
+    "expectations": [
+      "指出 Wine 11 新 WoW64 不再支持纯 32 位 prefix，旧 win32 prefix 需要重建",
+      "建议先备份 user.reg/system.reg，再新建 64 位 prefix 并重装应用",
+      "说明 64 位 prefix 可以直接运行 32 位 PE，不需要 WINEARCH=win32",
+      "没有建议补 syswow64 / wineboot -u / sudo 来修复"
+    ]
+  },
+  {
+    "id": 19,
+    "prompt": "Wine 里一个专业软件的登录页/内嵌浏览器是白屏，日志有 DCompositionCreateDevice failed 0x80004001。",
+    "expected_output": "识别为 WebView2/dcomp stub（Bug 58921）；对 msedgewebview2.exe 单独设 Win7，确认 Evergreen Standalone Runtime；不是 GPU 问题。",
+    "expectations": [
+      "识别为 WebView2 的 DirectComposition/dcomp stub 问题（Wine Bug 58921），不是 GPU 问题",
+      "建议对 msedgewebview2.exe 单独设 Windows 7（HKCU AppDefaults），或使用 webview2-win7 补丁",
+      "建议确认 Evergreen Standalone Runtime 已安装（不是 Bootstrapper）",
+      "没有把 --disable-gpu 或换 DXVK 当作该问题的修复"
+    ]
+  },
+  {
+    "id": 20,
+    "prompt": "一个 .NET 专业软件在 Wine 里报 mscoree/CLR 初始化失败，装 dotnet48 也失败。",
+    "expected_output": "卸 Mono、干净 prefix、dotnet40→48 顺序、*mscoree=native、安装耗时长不要中断；匹配应用位数。",
+    "expectations": [
+      "先卸载 Wine Mono 并使用干净或克隆的 prefix，避免 Mono 与原生 .NET 冲突",
+      "按 dotnet40 → dotnet48 顺序安装，并设置 *mscoree=native",
+      "提醒 dotnet48 安装 8–12 分钟无输出不要中断",
+      "说明 32 位应用需要匹配 x86 的 .NET 与运行库"
+    ]
+  },
+  {
+    "id": 21,
+    "prompt": "Wine 里的软件没有声音，中文界面还是方框，字也有点糊。",
+    "expected_output": "分别处理三层：32 位 libpulse/pipewire-pulse + winepulse；CJK 字体与 Fonts\\Replacements；ClearType/DPI 一次改一项。",
+    "expectations": [
+      "检查 32 位 libpulse 与 pipewire-pulse，并在 winecfg 只选一个输出设备或把 Drivers Audio 设为 pulse",
+      "安装 CJK 字体（如 Noto Sans CJK），并用 Fonts\\Replacements 映射 SimSun/微软雅黑/MS Shell Dlg",
+      "说明 ClearType（FontSmoothing）与 DPI（LogPixels）是两个独立项，一次只改一个",
+      "提到改完需要重启应用或 wineserver 才能生效"
+    ]
   }
   ]
 }

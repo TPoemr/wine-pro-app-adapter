@@ -513,6 +513,243 @@
       "confidence": "community",
       "source": "Neutron external/ucrtshim 是同类做法的现成模板；winegcc -shared 实测产出 .dll.so（纯 ELF）",
       "side_effects": "只生成 stub，**不保证能被加载**；加载需 WINEDLLPATH + override 实测验证。stub 返回 0 可能掩盖真实行为，只适合「缺一个导出就整体加载失败」的场景"
+    },
+    {
+      "id": "webview2-win7",
+      "tier": "L1",
+      "title": "WebView2 白屏：只对 msedgewebview2.exe 设 Win7",
+      "trigger": {
+        "log_regex": [
+          "DCompositionCreateDevice failed",
+          "0x80004001",
+          "msedgewebview2"
+        ],
+        "symptom": [
+          "webview2-blank",
+          "embedded-browser-blank"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\msedgewebview2.exe",
+          "values": {
+            "Version": "win7"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\msedgewebview2.exe",
+          "delete": [
+            "Version"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\msedgewebview2.exe",
+          "name": "Version",
+          "value": "win7"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": false,
+      "confidence": "community",
+      "source": "WineHQ bug 58921：mainline Wine 的 dcomp 是 stub，Chromium 在 Windows 8.1+ 走 DirectComposition；per-exe 设 Win7 可绕开",
+      "side_effects": "只影响 msedgewebview2.exe 子进程；内嵌网页可能退回旧渲染路径，功能通常不受影响"
+    },
+    {
+      "id": "fonts-cjk-substitutes",
+      "tier": "L1",
+      "title": "把 Windows 字体名映射到 Noto Sans CJK",
+      "trigger": {
+        "symptom": [
+          "cjk-boxes",
+          "garbled-cjk",
+          "chinese-tofu"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\Fonts\\Replacements",
+          "values": {
+            "MS Shell Dlg": "Noto Sans CJK SC",
+            "MS Shell Dlg 2": "Noto Sans CJK SC",
+            "SimSun": "Noto Sans CJK SC",
+            "宋体": "Noto Sans CJK SC",
+            "Microsoft YaHei": "Noto Sans CJK SC",
+            "微软雅黑": "Noto Sans CJK SC",
+            "Tahoma": "Noto Sans CJK SC"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\Fonts\\Replacements",
+          "delete": [
+            "MS Shell Dlg",
+            "MS Shell Dlg 2",
+            "SimSun",
+            "宋体",
+            "Microsoft YaHei",
+            "微软雅黑",
+            "Tahoma"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Software\\Wine\\Fonts\\Replacements",
+          "name": "Microsoft YaHei",
+          "value": "Noto Sans CJK SC"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": false,
+      "confidence": "community",
+      "source": "Arch Wiki Wine#Fonts：FontSubstitutes/Fonts\\Replacements 映射 CJK 字体名；本机 fc-list :lang=zh 已验证",
+      "side_effects": "拉丁字形也会用 Noto CJK；若系统没装 Noto Sans CJK SC 会回退到其它字体"
+    },
+    {
+      "id": "fontsmooth-rgb",
+      "tier": "L1",
+      "title": "开启 ClearType 子像素平滑（修字发虚）",
+      "trigger": {
+        "symptom": [
+          "blurry-fonts",
+          "smeared-fonts"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Control Panel\\Desktop",
+          "values": {
+            "FontSmoothing": "2",
+            "FontSmoothingType": "2"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Control Panel\\Desktop",
+          "delete": [
+            "FontSmoothing",
+            "FontSmoothingType"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "FontSmoothing",
+          "value": "2"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": false,
+      "confidence": "community",
+      "source": "Arch Wiki Wine#Fonts：fontsmooth=rgb / FontSmoothing 注册表；对所有 Wine 应用生效",
+      "side_effects": "需要重启应用；部分 LCD 子像素排列下可能更清晰或略偏色"
+    },
+    {
+      "id": "audio-pulse-driver",
+      "tier": "L1",
+      "title": "把 Wine 音频驱动固定为 PulseAudio/PipeWire-Pulse",
+      "trigger": {
+        "symptom": [
+          "no-audio",
+          "audio-device-none"
+        ],
+        "log_regex": [
+          "Failed to load libpulse",
+          "no audio driver",
+          "winepulse"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\Drivers",
+          "values": {
+            "Audio": "pulse"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\Drivers",
+          "delete": [
+            "Audio"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Software\\Wine\\Drivers",
+          "name": "Audio",
+          "value": "pulse"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": true,
+      "confidence": "community",
+      "source": "Arch Wiki Wine#Audio：winecfg 选 winepulse.drv；缺 32 位 libpulse/pipewire-pulse 是无声最常见原因",
+      "side_effects": "需要 prefix 内没有 Wine 进程；若宿主没有 32 位 libpulse，固定 pulse 反而可能持续无声"
+    },
+    {
+      "id": "dpi-120",
+      "tier": "L1",
+      "title": "高 DPI：把 Wine 逻辑 DPI 设为 120（125%）",
+      "trigger": {
+        "symptom": [
+          "small-ui",
+          "tiny-fonts",
+          "hidpi"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Control Panel\\Desktop",
+          "values_dword": {
+            "LogPixels": 120
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Control Panel\\Desktop",
+          "delete": [
+            "LogPixels"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "LogPixels",
+          "value": 120,
+          "dword": true
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": true,
+      "confidence": "community",
+      "source": "Arch Wiki Wine#Fonts/Display：LogPixels=0x78 对应 120 DPI；高分辨率屏常用",
+      "side_effects": "UI 会整体放大，老软件可能布局溢出；可 undo 恢复默认 96 DPI"
     }
   ]
 }

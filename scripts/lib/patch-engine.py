@@ -287,7 +287,7 @@ def reg_section(key):
     return k
 
 
-def reg_edit(user_reg, section_key, sets=None, deletes=None, dry=False):
+def reg_edit(user_reg, section_key, sets=None, deletes=None, dry=False, sets_dword=None):
     section = reg_section(section_key)
     header = "[" + section.replace("\\", "\\\\") + "]"
     if not os.path.isfile(user_reg):
@@ -333,6 +333,23 @@ def reg_edit(user_reg, section_key, sets=None, deletes=None, dry=False):
             end += 1
             changed.append(f"{name}={value}")
 
+    for name, value in (sets_dword or {}).items():
+        pat = f'"{name}"='
+        hit = None
+        for i in range(start + 1, end):
+            if lines[i].startswith(pat):
+                hit = i
+                break
+        newline = f'"{name}"=dword:{int(value):08x}'
+        if hit is not None:
+            if lines[hit] != newline:
+                lines[hit] = newline
+                changed.append(f"{name}=dword:{int(value):08x}")
+        else:
+            lines.insert(end, newline)
+            end += 1
+            changed.append(f"{name}=dword:{int(value):08x}")
+
     for name in (deletes or []):
         pat = f'"{name}"='
         keep = []
@@ -356,7 +373,8 @@ def act_reg(action, ctx, entry, backup_root, dry):
     user_reg = os.path.join(ctx["prefix"], "user.reg")
     if not dry:
         backup_file(user_reg, backup_root, entry)
-    return reg_edit(user_reg, action["key"], action.get("values"), action.get("delete"), dry)
+    return reg_edit(user_reg, action["key"], action.get("values"), action.get("delete"), dry,
+                    action.get("values_dword"))
 
 
 def act_script(action, ctx, entry, backup_root, dry):
@@ -509,8 +527,13 @@ def run_verify(items, ctx, entry, args):
                             inside = ln.startswith(header)
                             continue
                         if inside and ln.startswith(f'"{item["name"]}"='):
-                            val = ln.split("=", 1)[1].strip().strip('"')
-                            ok = ("value" not in item) or (val == item["value"])
+                            raw = ln.split("=", 1)[1].strip()
+                            if item.get("dword"):
+                                want = f"dword:{int(item['value']):08x}"
+                                ok = raw == want
+                            else:
+                                val = raw.strip('"')
+                                ok = ("value" not in item) or (val == item["value"])
                             break
             results.append({"kind": kind, "name": item["name"], "status": "pass" if ok else "fail"})
         elif kind == "file_exists":
@@ -603,6 +626,31 @@ def cmd_suggest(args):
             log_text = fh.read()
     symptoms = {s.strip().lower() for s in (args.symptom or [])}
 
+    sig_doc = (load_json(args.signatures, "error-signatures.json", required=False)
+               if args.signatures else None) or {"signatures": []}
+
+    def match_signature(sig):
+        trig = sig.get("match") or {}
+        why = []
+        if set(trig.get("gate_warning") or []) & warn_ids:
+            why.append("闸门警告: " + ", ".join(sorted(set(trig.get("gate_warning") or []) & warn_ids)))
+        if log_text and trig.get("log_regex"):
+            hot = [pat for pat in trig["log_regex"] if re.search(pat, log_text)]
+            if hot:
+                why.append("日志: " + ", ".join(hot))
+        if set(trig.get("symptom") or []) & symptoms:
+            why.append("症状: " + ", ".join(sorted(set(trig.get("symptom") or []) & symptoms)))
+        return why
+
+    sig_hits = []
+    for sig in sig_doc.get("signatures", []):
+        why = match_signature(sig)
+        if why:
+            sig_hits.append({"id": sig.get("id"), "layer": sig.get("layer"),
+                             "remedy": sig.get("remedy", ""), "ask": bool(sig.get("ask")),
+                             "patches": sig.get("patches", []), "why": why})
+    sig_hits.sort(key=lambda x: (x.get("layer") or 99, x["id"] or ""))
+
     out = []
     for p in doc.get("patches", []):
         trig = p.get("trigger") or {}
@@ -632,10 +680,19 @@ def cmd_suggest(args):
 
     out.sort(key=lambda x: (x["tier"] or "L9", x["id"]))
     if args.json:
-        print(json.dumps({"schema": 1, "suggestions": out}, ensure_ascii=False, indent=2))
+        print(json.dumps({"schema": 1, "suggestions": out, "signatures": sig_hits},
+                         ensure_ascii=False, indent=2))
         return 0
+    if not out and not sig_hits:
+        print("  · 没有命中任何补丁触发条件或错误签名")
+        return 0
+    if sig_hits:
+        print(f"  命中签名 {len(sig_hits)} 条（处置建议，不一定有自动补丁）：")
+        for sig in sig_hits:
+            flag = " · 需人确认" if sig["ask"] else ""
+            print(f"    [L{sig['layer']}] {sig['id']}{flag} — {sig['remedy']}")
+        print("")
     if not out:
-        print("  · 没有命中任何补丁触发条件")
         return 0
     print(f"  建议补丁 {len(out)} 个（只建议，不自动应用）：")
     for s in out:
@@ -849,6 +906,7 @@ def main():
     ap = argparse.ArgumentParser(description="补丁引擎")
     ap.add_argument("cmd", choices=["list", "suggest", "plan", "apply", "undo", "verify"])
     ap.add_argument("--patches", required=True)
+    ap.add_argument("--signatures", default="")
     ap.add_argument("--id", default="")
     ap.add_argument("--prefix", default="")
     ap.add_argument("--run-dir", default="")

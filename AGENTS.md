@@ -51,6 +51,7 @@ scripts/analyze-installer.sh --file <安装包> --out report.md
 | `diagnostics.md` | 诊断手册：WINEDEBUG、错误码、死锁、崩溃、OOM、脚本静默退出、陈旧 socket、locale、D-Bus、窗口诊断 |
 | `glossary.md` | 术语表：prefix/WINEARCH/WoW64/API set 转发器/DWM/命中测试/app_id/native vs builtin/llvmpipe |
 | `compatibility.md` | 版本矩阵：Wine × 软件 × 评级、已知回归版本、升级 Wine 检查步骤 |
+| `community-issues.md` | 社区高频问题：WoW64/prefix/.NET/WebView2/音频/字体/TLS 的症状→层→处置 |
 | `vendor-autodesk.md` | AutoCAD：官方立场、AppDB 评级、workaround、虚拟桌面实测 |
 | `vendor-adobe.md` | Photoshop/Audition：CC 安装器补丁、mudhut 离线、`.desktop`/XDG、图标与登录白框处理 |
 | `cases/README.md` | 实测案例索引：先查同软件的环境/症状/修复 |
@@ -148,7 +149,7 @@ python3 scripts/case-index.py --write                        # 更新案例索�
 ./evals/run-evals.sh   # 评测集：14 个场景 + 26 条触发样本的一致性
 ```
 
-`validate.sh` 检查：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`。
+`validate.sh` 检查：目录结构、patches 动作/验证/冲突类型与 signature→patch 交叉引用、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`。
 
 `evals/run-evals.sh` 检查：`evals.json` 是否符合官方 schema、expectations 引用的 `scripts/*.sh`/`references/*.md` 是否真实存在、trigger 样本正负数量、**description 是否覆盖核心术语**（这一项抓到过真问题）。
 

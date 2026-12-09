@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.6.1"
+  version: "2.7.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -193,6 +193,7 @@ scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> --status <w
 
 - 方法论：`methodology` / `diagnostics` / `preflight` / `glossary` / `compatibility`
 - 流程与补丁：`agent-protocol` / `patching`
+- 社区高频问题：`community-issues`
 - 验收与脚本：`acceptance` / `scripts`
 - 选型与进化：`tool-choice` / `evolution`
 - 厂商：`vendor-autodesk` / `vendor-adobe` / `vendor-dassault` / `vendor-originlab`

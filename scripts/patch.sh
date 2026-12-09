@@ -66,7 +66,7 @@ ENGINE="$WPA_ROOT/scripts/lib/patch-engine.py"
 [ -f "$ENGINE" ] || { wpa_err "缺补丁引擎: $ENGINE"; exit 1; }
 
 # 通用引擎参数
-E_ARGS=(--patches "$PATCHES" --repo "$WPA_ROOT")
+E_ARGS=(--patches "$PATCHES" --signatures "$WPA_DATA_DIR/error-signatures.json" --repo "$WPA_ROOT")
 [ -n "$PREFIX" ] && E_ARGS+=(--prefix "$PREFIX")
 [ -n "$RUN_DIR" ] && E_ARGS+=(--run-dir "$RUN_DIR")
 [ -n "$GATE" ] && E_ARGS+=(--gate "$GATE")
@@ -126,15 +126,20 @@ fi
 
 # ---------------------------------------------------------------- suggest
 if [ "$CMD" = "suggest" ]; then
-    wpa_head "补丁建议"
     [ "$JSON" -eq 1 ] && E_ARGS+=(--json)
+    if [ "$JSON" -eq 1 ]; then
+        # JSON 模式必须输出纯 JSON（供 route/agent 解析），不要混 NEXT 文本
+        python3 "$ENGINE" suggest "${E_ARGS[@]}"
+        exit $?
+    fi
+    wpa_head "补丁建议"
     python3 "$ENGINE" suggest "${E_ARGS[@]}"
     rc=$?
     wpa_next \
-        "scripts/patch.sh apply --id <补丁id> --prefix \"${PREFIX:-<prefix>}\"（先看 dry-run，再加 --yes）" \
-        "references/patching.md §3 安全流程" \
+        "有自动补丁 → scripts/patch.sh apply --id <id> --prefix \"${PREFIX:-<prefix>}\"（先 dry-run）；只有签名 → 按上面的 remedy 手动处置" \
+        "references/patching.md §3 安全流程 / §2 补丁分层、references/community-issues.md" \
         "建议与实测冲突时以实测为准：先 undo 再换方案" \
-        "把建议当命令直接批量 --yes"
+        "把建议当命令直接批量 --yes / 把没有补丁的签名硬套成补丁"
     exit "$rc"
 fi
 

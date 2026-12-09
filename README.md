@@ -336,7 +336,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 ```bash
 ./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals）
 ./validate.sh --quick  # 跳过官方校验器（未装 skills-ref 时）
-./evals/run-evals.sh   # 评测集：17 场景 + 30 触发样本 + 评分器元测试
+./evals/run-evals.sh   # 评测集：21 场景 + 35 触发样本 + 评分器元测试
 ```
 
 校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`、evals 结构一致性。

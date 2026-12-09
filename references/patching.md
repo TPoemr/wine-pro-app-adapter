@@ -20,6 +20,8 @@
 
 两者都：**默认 dry-run**、写前备份、按 fingerprint 幂等、遇 blocker 拒绝继续。
 `plan.json` 里的 `patch_suggestions` 只是建议，真正应用仍走 `patch.sh apply --id`。
+`patch.sh suggest` 同时匹配 `patches.json` 和 `error-signatures.json`：有自动补丁的列补丁，
+没有补丁的（如缺 32 位 gnutls、图形驱动）直接给出层号与处置建议；`--json` 输出纯 JSON。
 
 ## 2. 补丁分层
 

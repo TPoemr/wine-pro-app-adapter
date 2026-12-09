@@ -306,6 +306,68 @@ if [ "$SESSION" = "x11" ] && ! wpa_have xdotool; then
     WARN_IDS+=("xdotool-missing")
 fi
 
+# ---------------------------------------------------------------- 9b. 挂载 noexec
+if [ -n "$PDIR" ] && [ -d "$PDIR" ] && wpa_have findmnt; then
+    MOPTS="$(findmnt -no OPTIONS --target "$PDIR" 2>/dev/null || true)"
+    case ",$MOPTS," in
+        *,noexec,*)
+            add_check mount_noexec fail 1 "prefix 在 noexec 挂载点（$MOPTS）：Wine 无法执行 DLL/启动器 → 重挂 exec 或把 prefix 移到普通 ext4 路径" ;;
+        ",,") add_check mount_noexec undetermined 0 "findmnt 读不到挂载选项" ;;
+        *)  add_check mount_noexec pass 0 "挂载选项: $MOPTS" ;;
+    esac
+fi
+
+# ---------------------------------------------------------------- 9c. 新 WoW64 与旧 win32 prefix
+if [ "$PREFIX_EXISTS" -eq 1 ] && [ "$ARCH" = "win32" ]; then
+    if [ -z "$(command -v wine64 2>/dev/null || true)" ]; then
+        add_check wow64_prefix fail 1 "prefix 是 win32，但当前 Wine 没有 wine64（新 WoW64）：WINEARCH=win32 已不受支持 → 备份后重建 64 位 prefix 并重装（见 compatibility §3）"
+    else
+        add_check wow64_prefix warn 0 "prefix 是 win32，当前 Wine 仍有 wine64；升级到新 WoW64 后该 prefix 会失效，建议提前重建"
+    fi
+elif [ "$PREFIX_EXISTS" -eq 0 ] && [ "${WINEARCH:-}" = "win32" ]; then
+    add_check wow64_prefix warn 0 "WINEARCH=win32：新 WoW64 不支持纯 32 位 prefix；64 位 prefix 可直接跑 32 位 PE"
+else
+    add_check wow64_prefix pass 0 "win64/未创建 prefix（新 WoW64 可直接跑 32 位 PE）"
+fi
+
+# ---------------------------------------------------------------- 9d. 32 位宿主运行库
+has_32bit() {
+    local pat="$1" d
+    for d in \
+        "${NEUTRON_LIB32_ROOT:-}/usr/lib32" \
+        "$HOME/.local/share/neutron/lib32root/usr/lib32" \
+        /mnt/data/winer/neutron-deploy/lib32root/usr/lib32 \
+        /usr/lib32 /usr/lib/i386-linux-gnu /usr/lib32/wine
+    do
+        [ -n "$d" ] && [ -d "$d" ] || continue
+        find "$d" -maxdepth 1 -name "$pat" -print -quit 2>/dev/null | grep -q . && return 0
+    done
+    return 1
+}
+MISSING32=()
+has_32bit 'libgnutls.so*' || MISSING32+=("libgnutls（Arch: lib32-gnutls；Debian: libgnutls30:i386）")
+has_32bit 'libpulse.so*'  || MISSING32+=("libpulse（Arch: lib32-libpulse；Debian: libpulse0:i386）")
+if ! has_32bit 'libGL.so*' && ! has_32bit 'libGLX_mesa.so*' && ! has_32bit 'libEGL.so*'; then
+    MISSING32+=("libGL/libEGL（Arch: lib32-mesa 或 lib32-nvidia-utils）")
+fi
+if [ "${#MISSING32[@]}" -eq 0 ]; then
+    add_check lib32_runtime pass 0 "32 位 gnutls/pulse/GL 均在"
+else
+    add_check lib32_runtime warn 0 "缺 32 位运行库: $(printf '%s; ' "${MISSING32[@]}")→ HTTPS 登录/声音/32 位 3D 会失败"
+fi
+
+# ---------------------------------------------------------------- 9e. CJK 字体
+if wpa_have fc-list; then
+    NCN=$(fc-list :lang=zh 2>/dev/null | wc -l | tr -d ' ')
+    if [ "${NCN:-0}" -eq 0 ]; then
+        add_check cjk_fonts warn 0 "没有任何 CJK 字体（fc-list :lang=zh = 0）：中文会显示方框 → 装 noto-fonts-cjk / fonts-noto-cjk"
+    else
+        add_check cjk_fonts pass 0 "CJK 字体 $NCN 个"
+    fi
+else
+    add_check cjk_fonts undetermined 0 "缺 fc-list（fontconfig），无法判断 CJK 字体"
+fi
+
 # ---------------------------------------------------------------- 10. 安装包速判
 if [ -z "$INSTALLER" ]; then
     add_check installer undetermined 1 "未给 --installer：无法判断是否需要 32 位引导器与解包工具"

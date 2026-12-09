@@ -45,6 +45,11 @@ PATCH_GOTCHAS = {
     "prefer-discrete-gpu": "gpu-selection",
     "vkd3d-shader-cache-path": "shader-cache-path",
     "mount-drift-paths": "mount-drift",
+    "webview2-win7": "webview2-dcomp",
+    "fonts-cjk-substitutes": "cjk-font-substitutes",
+    "fontsmooth-rgb": "fontsmooth",
+    "audio-pulse-driver": "audio-pulse",
+    "dpi-120": "hidpi-120",
 }
 PATCH_SIGNALS = {
     "ucrtbase-override": "missing_dll:api-ms-win-crt-*",
@@ -53,6 +58,11 @@ PATCH_SIGNALS = {
     "vdesk-size": "symptom:no-titlebar-buttons",
     "wine-nobus": "symptom:stuck-initializing",
     "mount-drift-paths": "err:stale-mount",
+    "webview2-win7": "symptom:webview2-blank",
+    "fonts-cjk-substitutes": "symptom:cjk-boxes",
+    "fontsmooth-rgb": "symptom:blurry-fonts",
+    "audio-pulse-driver": "symptom:no-audio",
+    "dpi-120": "symptom:small-ui",
 }
 
 

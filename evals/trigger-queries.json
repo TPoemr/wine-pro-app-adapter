@@ -151,6 +151,31 @@
     "query": "帮我写一个 systemd 服务单元并设置开机自启",
     "should_trigger": false,
     "reason": "通用 Linux 运维，不是 Wine 软件适配"
+  },
+  {
+    "query": "Wine 11 报 WINEARCH win32 not supported，旧 prefix 打不开",
+    "should_trigger": true,
+    "reason": "Wine 11 新 WoW64 迁移"
+  },
+  {
+    "query": "Wine 软件内嵌网页白屏，日志 DCompositionCreateDevice failed",
+    "should_trigger": true,
+    "reason": "WebView2/dcomp 高频问题"
+  },
+  {
+    "query": "Wine 里 .NET 程序 mscoree 初始化失败，dotnet48 装不上",
+    "should_trigger": true,
+    "reason": ".NET/Mono 高频问题"
+  },
+  {
+    "query": "Wine 软件没声音，中文界面还是方框",
+    "should_trigger": true,
+    "reason": "音频与 CJK 字体"
+  },
+  {
+    "query": "帮我把 PPT 转成 PDF",
+    "should_trigger": false,
+    "reason": "普通办公文件转换，不是 Wine 软件适配"
   }
   ]
 }

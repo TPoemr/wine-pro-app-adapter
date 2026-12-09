@@ -332,6 +332,65 @@ if missing:
 else:
     oks.append("文档/脚本里引用的 scripts/* 全部存在")
 
+# --- patches: action/verify/conflict 类型与数据形状
+patch_ids = {p.get("id") for p in d.get("patches", [])} if os.path.isfile(pp) else set()
+if os.path.isfile(pp):
+    d = load(pp)
+    act_kinds = {"env_file", "touch_file", "reg", "script", "file_copy", "file_delete",
+                 "rewrite_paths", "launcher_hint", "shim", "restore_backups", "manual"}
+    ver_kinds = {"env_has", "reg_has", "file_exists", "cmd_exit0", "hint_has", "no_stale_path"}
+    conf_kinds = {"file_exists", "custom_wine", "neutron_prefix", "reg_value_exists"}
+    for p in d.get("patches", []):
+        pid = p.get("id")
+        for a in p.get("actions", []) + p.get("undo", []):
+            if a.get("kind") not in act_kinds:
+                fails.append(f"patches: {pid} 的 action.kind 非法 {a.get('kind')}")
+            if a.get("kind") == "reg":
+                if "key" not in a:
+                    fails.append(f"patches: {pid} 的 reg action 缺 key")
+                for k in ("values", "values_dword"):
+                    if k in a and not isinstance(a[k], dict):
+                        fails.append(f"patches: {pid} 的 {k} 必须是对象")
+        for pat in (p.get("trigger") or {}).get("log_regex", []):
+            try:
+                re.compile(pat)
+            except re.error as exc:
+                fails.append(f"patches: {pid} 的 trigger.log_regex 非法（{exc}）")
+        for v in p.get("verify", []):
+            if v.get("kind") not in ver_kinds:
+                fails.append(f"patches: {pid} 的 verify.kind 非法 {v.get('kind')}")
+        for c in p.get("conflicts", []):
+            if c.get("kind") not in conf_kinds:
+                fails.append(f"patches: {pid} 的 conflict.kind 非法 {c.get('kind')}")
+                break
+    oks.append(f"patches 动作/验证/冲突类型（{len(patch_ids)} 个补丁）")
+
+# --- error-signatures: patch 交叉引用与 match 形状
+esig = os.path.join(root, "scripts", "data", "error-signatures.json")
+if os.path.isfile(esig):
+    d = load(esig)
+    ids = set()
+    for sig in d.get("signatures", []):
+        sid = sig.get("id", "")
+        if not sid or sid in ids:
+            fails.append(f"error-signatures: id 缺失或重复 {sid}")
+        ids.add(sid)
+        if not isinstance(sig.get("layer"), int):
+            fails.append(f"error-signatures: {sid} 缺 layer")
+        if not sig.get("match"):
+            fails.append(f"error-signatures: {sid} 缺 match")
+        if not isinstance(sig.get("ask"), bool):
+            fails.append(f"error-signatures: {sid} 的 ask 必须是布尔值")
+        for pat in (sig.get("match") or {}).get("log_regex", []):
+            try:
+                re.compile(pat)
+            except re.error as exc:
+                fails.append(f"error-signatures: {sid} 的 log_regex 非法（{exc}）")
+        for pid in sig.get("patches", []):
+            if pid not in patch_ids:
+                fails.append(f"error-signatures: {sid} 引用了不存在的补丁 {pid}")
+    oks.append(f"error-signatures（{len(ids)} 条，补丁交叉引用有效）")
+
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))
 from wpa import parse_frontmatter
 statuses = {"working", "partial", "broken", "blocked", "untested"}

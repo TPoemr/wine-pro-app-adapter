@@ -3,6 +3,25 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.7.0] - 2026-12-09
+
+**主题：社区高频问题包——把 Wine 社区最常见的坑变成可判定的签名、可回滚的补丁和闸门检查。**
+
+### 新增
+
+- `scripts/data/error-signatures.json` 新增 16 条社区高频签名：新 WoW64/`WINEARCH=win32`、Bad EXE format、`0xc000007b`/`0xc0000135`、`nodrv_CreateWindow`、kernel32 损坏、WebView2 dcomp 白屏、Mono/`mscoree` 冲突、mshtml/Gecko、无声、CJK 方框、字体发虚/DPI、`libgnutls`、noexec prefix、16 位安装器回归。
+- `scripts/data/patches.json` 新增 5 个可逆补丁：`webview2-win7`、`fonts-cjk-substitutes`、`fontsmooth-rgb`、`audio-pulse-driver`、`dpi-120`；`patch-engine.py` 新增 `values_dword` 与 dword 验证，支持 `LogPixels` 这类 REG_DWORD。
+- `gate.sh` 新增 4 项检查：`mount_noexec`、`wow64_prefix`（win32 prefix + 无 wine64 = fail）、`lib32_runtime`（gnutls/pulse/GL）、`cjk_fonts`。
+- `plan-rules.json` 补强 dotnet/mshtml/音频/32 位规则，新增 `webview2-loader`；说明均给到可执行配方而不是“去查”。
+- `references/community-issues.md`：症状→层→处置→来源的速查表；`compatibility.md` 补 Wine 11/12 的 WoW64 迁移与回归行。
+- evals 扩到 **21 场景 / 35 触发样本**，新增 WoW64、WebView2、.NET、音频/CJK 四类；`validate.sh` 增加 patch action/verify/conflict 类型与 signature→patch 交叉引用校验。
+
+### 说明
+
+- 新补丁全部为 L1、可 undo；写入前仍走快照/备份与 prefix 忙检查。
+- 宿主包（32 位 gnutls/libpulse、CJK 字体、内核模块）仍只报告缺失，不自动 `sudo` 安装。
+- 游戏反作弊、帧率调优、DRM 绕过仍不在范围内。
+
 ## [2.6.1] - 2026-12-09
 
 **主题：把 agent 协议落成可中断、可交接的状态机（决策落盘 / 交付阶段 / 精确 NEXT / 度量）。**
