@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "note": "日志/症状 → 层 → 可尝试补丁。match 支持三种：log_regex（日志正则）、symptom（受控词表）、gate_warning（gate.sh 产生的告警 id）。ask=true 表示该处置会打断用户，必须先问。",
+  "signatures": [
+    {
+      "id": "import-dll-missing",
+      "match": { "log_regex": ["import_dll", "DLL not found", "failed to load .*\\.dll"] },
+      "layer": 1,
+      "patches": ["ucrtbase-override", "vcruntime-overrides", "dll-case-links"],
+      "remedy": "先看缺失的是哪个库：api-ms-win-crt-* → UCRT 转发器；vcruntime140/msvcp140 → VC 运行库；大小写不符 → fix-dll-case",
+      "ask": false
+    },
+    {
+      "id": "ucrt-api-set",
+      "match": { "log_regex": ["api-ms-win-crt", "api-ms-win-core"] },
+      "layer": 1,
+      "patches": ["ucrtbase-override"],
+      "remedy": "UCRT API-set 转发器缺失；Neutron prefix 上不要手装（mudhut 已做），先确认 override 是否被覆盖",
+      "ask": false
+    },
+    {
+      "id": "oom-linear-growth",
+      "match": { "log_regex": ["Out of memory", "oom-kill", "Killed process", "cannot allocate memory"] },
+      "layer": 1,
+      "patches": ["ucrtbase-override", "vcruntime-overrides"],
+      "remedy": "内存线性暴涨几乎总是级联加载失败导致反复重试，不是真泄漏；先修第 1 层再看内存",
+      "ask": false
+    },
+    {
+      "id": "titlebar-hit-test",
+      "match": { "log_regex": ["WM_SYSCOMMAND f012", "SC_MOVE"] },
+      "layer": 3,
+      "patches": ["vdesk-size"],
+      "remedy": "虚拟桌面贴边导致命中测试把按钮判成标题栏；把虚拟桌面缩小一圈",
+      "ask": false
+    },
+    {
+      "id": "no-titlebar-buttons",
+      "match": { "symptom": ["no-titlebar-buttons", "no-minimize-maximize-close"] },
+      "layer": 3,
+      "patches": ["vdesk-size"],
+      "remedy": "自绘标题栏依赖 DWM；用虚拟桌面补窗口语义",
+      "ask": false
+    },
+    {
+      "id": "dbus-lock-inversion",
+      "match": { "log_regex": ["mountmgr", "udisks2", "dbus.*(deadlock|timeout)", "org.freedesktop.DBus"] },
+      "layer": 5,
+      "patches": ["wine-nobus"],
+      "remedy": "mountmgr 与宿主 udisks2 的 D-Bus 锁反转；用 wine-nobus 包装（遮住 /run/dbus）",
+      "ask": false
+    },
+    {
+      "id": "stuck-initializing",
+      "match": { "symptom": ["stuck-initializing", "卡在正在初始化"] },
+      "layer": 5,
+      "patches": ["wine-nobus"],
+      "remedy": "先分类：wineserver 层 / 32 位 loader 层 / prefix 创建层；再考虑 D-Bus 死锁",
+      "ask": false
+    },
+    {
+      "id": "theme-no-size-field",
+      "match": { "log_regex": ["Theme directory .* has no size field"] },
+      "layer": 4,
+      "patches": ["index-theme"],
+      "remedy": "用户 hicolor 缺 index.theme 或写得不完整（漏 Size / places / status / actions），桌面主目录与回收站图标会一起消失；复制系统 index.theme 后重建缓存",
+      "ask": false
+    },
+    {
+      "id": "desktop-parse-failed",
+      "match": { "log_regex": ["Couldn't parse .* as a desktop file"] },
+      "layer": 4,
+      "patches": [],
+      "remedy": "先查 Exec= 目标是否存在（卸载原生包后命令消失、外置盘换挂载点都会导致）；重装原生包或替换桌面副本，不要先怀疑图标主题",
+      "ask": false
+    },
+    {
+      "id": "dcomp-errors",
+      "match": { "log_regex": ["err:dcomp", "err:d2d1", "dcomp.*not implemented"] },
+      "layer": 2,
+      "patches": [],
+      "remedy": "Neutron 里 dcomp/d2d1/dwrite 是重编译的 patched builtin；这类 err 行常见且多为诊断噪声。不要当 native 缺失处理，**禁止 wineboot -u**",
+      "ask": false
+    },
+    {
+      "id": "software-rendering",
+      "match": { "log_regex": ["llvmpipe", "MESA_LOADER_DRIVER_OVERRIDE", "softpipe"] },
+      "layer": 2,
+      "patches": ["prefer-discrete-gpu"],
+      "remedy": "不要手动指定 MESA_LOADER_DRIVER_OVERRIDE；确认 Vulkan 选中的是离散 GPU",
+      "ask": false
+    },
+    {
+      "id": "vulkan-integrated-default",
+      "match": { "gate_warning": ["vulkan-default-integrated"] },
+      "layer": 2,
+      "patches": ["prefer-discrete-gpu"],
+      "remedy": "vulkaninfo 默认设备是核显；非 Neutron 路径会跑在核显上，性能断崖",
+      "ask": true
+    },
+    {
+      "id": "stale-prefix-paths",
+      "match": { "gate_warning": ["stale-path"] },
+      "layer": 0,
+      "patches": ["mount-drift-paths"],
+      "remedy": "prefix 配置里指向已失效的挂载点（外置盘换挂载点最常见）：shader cache 失效、prefix 列表全 missing",
+      "ask": true
+    },
+    {
+      "id": "log-noise",
+      "match": { "log_regex": ["fixme:"], "min_count": 200 },
+      "layer": 0,
+      "patches": ["windebug-fixme-all"],
+      "remedy": "fixme 噪声日志会拖慢启动并淹没真实错误；关闭后排查问题前先 undo",
+      "ask": false
+    },
+    {
+      "id": "english-ui",
+      "match": { "symptom": ["english-ui", "界面是英文"] },
+      "layer": 4,
+      "patches": [],
+      "remedy": "wineserver 启动时 locale 非中文；需要重启 wineserver（会打断运行中的程序）",
+      "ask": true
+    },
+    {
+      "id": "appid-mismatch",
+      "match": { "symptom": ["app-id-mismatch", "任务栏图标分裂"] },
+      "layer": 4,
+      "patches": [],
+      "remedy": "Icon= / StartupWMClass= / NEUTRON_WAYLAND_APP_ID 三处必须都等于 .desktop 文件名",
+      "ask": false
+    },
+    {
+      "id": "stale-wineserver-socket",
+      "match": { "log_regex": ["wineserver.*socket", "Address already in use.*socket", "stale socket"] },
+      "layer": 5,
+      "patches": [],
+      "remedy": "陈旧 socket 常见于被强杀的会话；不要用 wineserver -k（会杀掉该 prefix 下所有进程）",
+      "ask": true
+    },
+    {
+      "id": "ntsync-missing",
+      "match": { "gate_warning": ["ntsync-missing"] },
+      "layer": 1,
+      "patches": [],
+      "remedy": "缺 /dev/ntsync（内核 <6.14 或模块未加载）会让同步原语退化，严重时整条启动路径静默挂死",
+      "ask": false
+    }
+  ]
+}

@@ -3,19 +3,26 @@ app: "{{APP}}"
 slug: "{{SLUG}}"
 vendor: ""
 version: ""
-status: untested        # working | partial | broken | untested
+status: untested        # working | partial | broken | blocked | untested
 confidence: tested      # tested | community | official | stale
 last_verified: 2026-01-01
 environment: ""         # distro/kernel + Wine build + GPU + session
 installer: ""           # MSI/NSIS/Adobe CC/mudhut/...
 prefix: ""              # path + filesystem
+signals:                # 供 match-case.py 按信号匹配
+  - installer:offline-dir
+gotchas:                # 规范化标签，供 distill-check.py 统计
+  - example-gotcha
 ---
 
 # {{APP}}
 
-## 结论
+<!-- auto:start -->
+## 自动记录（evolve.sh 维护）
 
-一句话：在这套环境下，装到什么程度、能不能日常用。
+`scripts/evolve.sh` 会覆盖本段：结论、环境与产物、验证数字、自动采集的修复动作。
+人工内容请写在下方的 `<!-- auto:end -->` 之后。
+<!-- auto:end -->
 
 ## 症状
 
@@ -33,21 +40,12 @@ prefix: ""              # path + filesystem
 # 可复现命令；路径用占位符，不要写个人 token/账号
 ```
 
-## 验证
-
-| 判据 | 命令/关键词 | 结果 |
-|---|---|---|
-| `import_dll` | ... | 0 |
-| 模块数 | ... | ≥100 |
-| RSS | ... | ... |
-| app_id | ... | ... |
-| 核心功能 | ... | 用户确认 |
-
 ## 边界与注意事项
 
 - 哪些结论不能外推到其它 GPU/Wine/发行版。
 - 授权/激活边界；不要写绕过工具。
 - 已知未解决问题。
+- `status: blocked` 时必须写「止损判据」：下次如何在 5 分钟内判定无解。
 
 ## 相关
 

@@ -131,6 +131,26 @@
       "query": "装了个新软件，怎么把这次经验写回 skill 的案例库",
       "should_trigger": true,
       "reason": "skill 自进化/案例库维护"
-    }
+    },
+  {
+    "query": "Wine 装软件的流程能不能固定下来，不要每次靠记忆",
+    "should_trigger": true,
+    "reason": "要求可复现流程：route/gate/plan/verify"
+  },
+  {
+    "query": "装完的 Windows 软件怎么自动验收？",
+    "should_trigger": true,
+    "reason": "自动冒烟与 baseline"
+  },
+  {
+    "query": "把这次 Wine 适配沉淀成案例，失败也要记",
+    "should_trigger": true,
+    "reason": "自进化/case/失败留档"
+  },
+  {
+    "query": "帮我写一个 systemd 服务单元并设置开机自启",
+    "should_trigger": false,
+    "reason": "通用 Linux 运维，不是 Wine 软件适配"
+  }
   ]
 }

@@ -8,15 +8,40 @@
 2. **通用层（references/）**：五层关卡、诊断手册、厂商文档。只有跨软件成立的经验才上升到这里。
 3. **回归层（evals/）**：每个真实 bug 至少加一条 eval 断言，防止“修好了又退化”。
 
-## 每次真实安装后的固定动作
+## 每次真实安装后的固定动作（2.6：一条命令）
 
-1. **记录证据**：Wine 版本、发行版/内核、GPU/会话、prefix 位置、安装器类型、关键日志、失败/成功判据。
-2. **写 case**：`scripts/new-case.sh --app "<名称>" --slug <slug>` 生成 `cases/<slug>.md`，填 frontmatter 和“症状 → 根因 → 修复 → 验证”。
-3. **只上升可复用的结论**：产品专属 workaround 留在 case/vendor 文档，不写进通用层。
-4. **加回归**：在 `evals/evals.json` 加一条正/负向断言；必要时在 `evals/trigger-queries.json` 加触发样本。
-5. **跑门禁**：`./validate.sh`、`./evals/run-evals.sh`、`shellcheck -S warning`。
-6. **更新索引和版本**：`python3 scripts/case-index.py --write`；更新 `compatibility.md`、`CHANGELOG.md`，按语义化版本 bump。
-7. **安装/分发**：`./install.sh --agent <target>`；需要时重建 zip。**提交和推送由人确认**，不自动执行。
+1. **跑完整流程留下 run-dir**：`route.sh` → `gate.sh` → `plan.sh` → `apply-plan.sh` →
+   `verify-app.sh`。run-dir 里已有 `gate.json` / `plan.json` / `apply.json` / `baseline.json`。
+2. **一键沉淀**：
+
+   ```bash
+   scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> \
+       --status <working|partial|broken|blocked>
+   ```
+
+   它会：生成/更新 case（只覆盖 `<!-- auto:* -->` 段，保留人工写的「症状/根因/边界」）→
+   更新索引 → 追加 eval stub 与 trigger 样本（按 slug 幂等）→ 跑 `validate.sh` 与
+   `evals/run-evals.sh` → 打印 `git status` / `diff --stat`。
+3. **人工复核**：补 case 的「症状/根因/边界」；确认 `status` 不是把 skipped 写成 pass。
+4. **版本**：需要发布时加 `--bump patch|minor`（改 `SKILL.md` 版本并写 CHANGELOG）；
+   默认只在 `CHANGELOG.md` 的 `[Unreleased]` 下记草稿。
+5. **安装/分发**：`./install.sh --agent <target>`；需要时重建 zip。
+   **提交和推送由人确认**，`evolve.sh` 绝不自动 `git commit` / `push`。
+
+## 失败与止损也是一等公民
+
+`status: blocked | broken` 的 case 必须写「止损判据」：下次遇到同类软件，如何在 5 分钟内
+判定无解（看哪个导入表 DLL、哪个内核驱动、哪个 AppDB Garbage 结论），而不是再试一整晚。
+`evolve.sh` 会从 `gate.json` 的 blockers 自动填这一段。
+
+## 知识上升（distill-check）
+
+```bash
+python3 scripts/distill-check.py            # 退出码 1 = 有上升建议（不是错误）
+```
+
+统计所有 case 的 `gotchas:` 规范化标签：出现 ≥2 次提示上升到通用层，≥3 次提示补 eval 断言；
+带 `vendor:` 前缀的产品专属标签一律不提示上升。**它只打印建议，不改任何文档。**
 
 ## 置信度阶梯
 

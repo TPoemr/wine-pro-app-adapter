@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.5.0"
+  version: "2.6.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -32,6 +32,16 @@ metadata:
 
 ## 工作流
 
+### 阶段 -0：建 run-dir，按产物推进（2.6 唯一入口）
+
+```bash
+scripts/route.sh --app "<软件名>" --installer <安装包> --prefix <prefix路径>
+```
+
+只读 + 建 run-dir，打印唯一 `== NEXT ==`：**gate → plan → apply → verify → evolve**。
+每步写 `run-dir/*.json`，下一步只认产物；三态/自主性见 `references/agent-protocol.md`。
+**禁止**跳过 `gate.json` 直接安装，或没跑 `verify-app.sh` 就宣布成功。
+
 ### 阶段 -1：先查案例库
 
 先读 `references/cases/README.md`。有同软件/同症状的 case，按它的 environment 和 known gotchas 走；没有就走下面的五层通用流程，成功后用 `scripts/new-case.sh` 建 case，并跑 `scripts/case-index.py` 的 `--write` 更新索引。
@@ -41,10 +51,12 @@ metadata:
 **第 0 步：环境闸门（5 分钟）。** 先确认这台机**装得上**。任一项不过就停下如实告知，**不要用反复试错代替判定**：
 
 ```bash
-scripts/wine-env-probe.sh --prefix <prefix路径>     # 就绪/未就绪 + 32 位实跑判决
+scripts/gate.sh --prefix <prefix路径> --installer <安装包> --run-dir <run-dir>
+#   一次判定 Wine/prefix/文件系统/空间/32 位/挂载漂移/GPU；写 gate.json
+#   退出码 0=go  1=no-go（停下）  3=undetermined（问人，不要替人拍板）
 scripts/probe-32bit.sh --wine <wine路径> --prefix <prefix路径>
-#   退出码 0=可运行  1=报错  2=挂死  3=无法判定(该 prefix 缺 syswow64)
-df -T "$HOME"                                        # prefix 用 ext4；ntfs3 官方不支持/不推荐，见 vendor-adobe §6.5
+#   0=可运行 1=报错 2=挂死 3=无法判定(该 prefix 缺 syswow64)
+df -T "$HOME"   # prefix 用 ext4；ntfs3 官方不支持/不推荐，见 vendor-adobe §6.5
 ```
 
 - **直接跑 32 位安装器**（CC `Set-up.exe`、旧 InstallShield）**且实跑退出码 1/2** → **阻断**，别补 `syswow64`。
@@ -59,6 +71,15 @@ scripts/analyze-installer.sh --file <安装包> --out report.md
 ```
 
 输出：哪一层会出问题、该预装什么、建议安装顺序；解读见 `references/preflight.md`。
+
+**把预检变成可执行计划（2.6）：**
+
+```bash
+scripts/plan.sh --run-dir <run-dir> --app "<名称>" --installer <包> --prefix <P>
+#   预检 + 案例匹配 + 资料检索 → plan.json（步骤/人工项/阻断/建议补丁）
+scripts/apply-plan.sh --plan <run-dir>/plan.json --prefix <P>   # 默认 dry-run
+#   确认后加 --apply --yes：先备份 user.reg/system.reg，fingerprint 幂等，blocker 拒绝
+```
 
 **第 2 步：查资料。** 关键修复大多已有现成答案，别自己硬试：
 
@@ -150,24 +171,29 @@ scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
     --mem-max 5G --out ~/.local/bin/myapp
 ```
 
-### 阶段 5：验收（可执行清单）
+### 阶段 5：验收（先自动，再人工）
 
-按 `references/acceptance.md` 的 8 项量化清单逐项打勾；任一项未达标就回到对应阶段。首次跑通后记录模块数、`import_dll` 错误数、RSS 峰值和 Wine 版本作为基线。**看不到界面时**只报日志可量化项，视觉项请用户确认，别假装看过（`vendor-adobe` §6.7）。
+```bash
+scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run-dir>   # 写 baseline.json
+#   自动项：import_dll=0 / 模块数≥80 / RSS / 进程 / 窗口 / app_id / 退出码
+#   0=auto-pass 1=auto-fail 3=partial（有 skipped≠通过）；--auto-fix 仅第 1 层、≤3 轮
+scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> --status <working|partial|broken|blocked>
+#   沉淀 case（含失败/止损）+ 索引 + eval + 门禁；绝不自动 commit/push
+```
+
+自动项数字写进 `baseline.json`；人工项（核心功能/保存导出/三按钮/语言/任务栏）按
+`references/acceptance.md` 确认。**看不到界面时**只报日志可量化项，别假装看过（`vendor-adobe` §6.7）。
 
 ## 脚本速查
 
-完整表见 `references/scripts.md`。常用：
-
-- `wine-env-probe.sh` / `probe-32bit.sh`：环境与 32 位实跑
-- `install-ucrt-fwd.sh` / `fix-dll-case.sh`：运行库与大小写
-- `analyze-installer.sh` / `new-app-launcher.sh`：预检与启动器
-- `diag-*`：DLL/线程/窗口诊断；`wine-nobus.sh`：D-Bus 死锁
-
-判读规则见脚本顶部注释和 `references/diagnostics.md`。
+完整表见 `references/scripts.md`；判读规则见脚本顶部注释和 `references/diagnostics.md`。
+流程类用 `route.sh` / `gate.sh` / `plan.sh` / `apply-plan.sh` / `verify-app.sh` / `evolve.sh`；
+处置类用 `install-ucrt-fwd.sh` / `fix-dll-case.sh` / `patch.sh` / `diag-*` / `wine-nobus.sh`。
 
 ## 参考文档
 
 - 方法论：`methodology` / `diagnostics` / `preflight` / `glossary` / `compatibility`
+- 流程与补丁：`agent-protocol` / `patching`
 - 验收与脚本：`acceptance` / `scripts`
 - 选型与进化：`tool-choice` / `evolution`
 - 厂商：`vendor-autodesk` / `vendor-adobe` / `vendor-dassault` / `vendor-originlab`

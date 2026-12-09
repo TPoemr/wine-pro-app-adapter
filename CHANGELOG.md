@@ -3,6 +3,30 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.6.0] - 2026-12-09
+
+**主题：把“靠记忆装”换成“靠产物推进”，装完自动验证、失败有界修复、结果一键沉淀（含失败）。**
+
+### 新增
+
+- 流程层：`scripts/route.sh`（唯一入口，按 run-dir 产物路由）、`gate.sh`（三态环境闸门）、`plan.sh`（预检+案例匹配+资料检索→`plan.json`）、`apply-plan.sh`（默认 dry-run、备份、fingerprint 幂等、blocker 拒绝）、`verify-app.sh`（自动冒烟→`baseline.json`，可选 `--auto-fix`）、`evolve.sh`（case+索引+eval+门禁一键沉淀）。
+- 补丁层：`scripts/patch.sh` + `scripts/lib/patch-engine.py` + `scripts/data/patches.json`（L0/L1/L2、账本、undo）、`scripts/snapshot-prefix.sh`（rsync 硬链接快照/恢复）。
+- 复用层：`scripts/match-case.py`（按信号匹配历史 case）、`scripts/research-app.sh`（本地 vendor/case 检索 + 指定 URL 抓取）、`scripts/distill-check.py`（gotcha 跨案例统计）、`scripts/metrics.py`（run-dir 量化）。
+- 数据层：`scripts/data/plan-rules.json`、`patches.json`、`error-signatures.json`；`analyze-installer.sh` 新增 `--facts` / `--plan`，目录型离线包直接分析包内 PE。
+- 文档：`references/agent-protocol.md`（三态/自主性/run-dir 契约）、`references/patching.md`（分层/账本/回滚/自动修复边界）；`acceptance.md` 拆成自动项与人工项；cases 支持 `signals` / `gotchas` / `status: blocked`。
+- 门禁：`validate.sh` 新增 plan-rules/patches schema、case 新字段、文档引用的 `scripts/*` 存在性、`scripts/**/*.py` 语法检查；evals 扩到 17 场景 / 30 触发样本。
+
+### 变更
+
+- `SKILL.md` 工作流改为阶段 -0（route）→ gate → plan/apply → verify → evolve；body 约 4.0k tokens。
+- `verify-app.sh` 阈值用真实 Audition prefix 校准：A2 smoke 判据 ≥80（完整验收目标 ≥100）；A3 只有“高斜率且每个采样点都在涨”才判泄漏，启动爬坡/平台判 partial。
+- 失败与止损成为一等公民：`evolve.sh` 自动从 `gate.json` 的 blockers 生成止损判据并建 `blocked` case。
+
+### 说明
+
+- 真实 Audition 2025 prefix 实测 baseline：`import_dll=0`、模块数 97（60s 窗口）、RSS 进入平台、app_id 一致；Wayland 下窗口项为 `skipped`，verdict = `partial`。
+- 不自动 `git commit` / `push`；所有写 prefix 的动作默认 dry-run，需显式 `--yes`。
+
 ## [2.5.0] - 2026-12-08
 
 **主题：安全修正 + 案例驱动的自进化。**

@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "note": "导入表/安装器类型 → 确定性动作。action.kind: script | winetricks | dll_override | win_version | manual | blocker。skip_if 命中时该动作降级为 manual 并写明原因（最常见原因：Neutron/mudhut 已经做过，手工再做会与它的 natives 账本冲突）。",
+  "rules": [
+    {
+      "id": "ucrt-forwarders",
+      "match": { "import_glob": ["api-ms-win-crt-*", "api-ms-win-core-*"] },
+      "action": { "kind": "script", "cmd": "scripts/install-ucrt-fwd.sh --prefix {prefix}" },
+      "layer": 1,
+      "confidence": "tested",
+      "why": "缺 UCRT API-set 转发器 → import_dll 级联失败、堆线性增长、十几秒被 OOM 杀",
+      "skip_if": { "custom_wine": true, "reason": "Neutron/mudhut 的 microsoft provision 已装 UCRT 转发器与 12 条 override，手工再跑会与 neutron-natives-staged.json 账本冲突" }
+    },
+    {
+      "id": "vcrun2022",
+      "match": { "import_glob": ["vcruntime140*", "msvcp140*", "concrt140*", "vcomp140*", "vccorlib140*", "vcamp140*", "mfc140*", "atl140*"] },
+      "action": { "kind": "winetricks", "verb": "vcrun2022" },
+      "layer": 1,
+      "confidence": "community",
+      "why": "依赖 VC++ 2015-2022 运行库；只装 UCRT 转发器不等于装齐 msvcp140/mfc140u",
+      "skip_if": { "custom_wine": true, "reason": "Neutron/mudhut 已复制 18 个微软运行库 DLL 并写好 override" }
+    },
+    {
+      "id": "dll-case-links",
+      "match": { "import_glob": ["vcruntime140*", "msvcp140*"] },
+      "action": { "kind": "script", "cmd": "scripts/fix-dll-case.sh --prefix {prefix} --apply" },
+      "layer": 1,
+      "confidence": "tested",
+      "why": "ext4 大小写敏感：VCRUNTIME140.dll ≠ vcruntime140.dll，缺大写名会加载失败",
+      "skip_if": { "custom_wine": true, "reason": "Neutron provision 已处理大小写（restored_wine_builtins 记录在案）" }
+    },
+    {
+      "id": "dotnet",
+      "match": { "import_glob": ["mscoree"] },
+      "action": { "kind": "manual", "note": "需要 .NET Framework：先判版本再选 verb（dotnet48 等）；安装时必须关闭该 prefix 下所有 Wine 进程；WINEDLLOVERRIDES 里 mscoree=n" },
+      "layer": 1,
+      "confidence": "community",
+      "why": "检测到 mscoree 导入或 CLR 头"
+    },
+    {
+      "id": "mshtml-login",
+      "match": { "import_glob": ["mshtml", "urlmon", "ieframe", "jscript", "vbscript", "shdocvw"] },
+      "action": { "kind": "manual", "note": "起始页/登录页/许可页可能白框：优先用命令行直接打开文档绕开起始页；登录 URL 交给系统浏览器；必要时 mshtml=b 走 Gecko" },
+      "layer": 3,
+      "confidence": "tested",
+      "why": "依赖 MSHTML/urlmon"
+    },
+    {
+      "id": "d3d-stack",
+      "match": { "import_glob": ["d3d9", "d3d11", "d3d12", "dxgi", "ddraw", "d3dcompiler*"] },
+      "action": { "kind": "manual", "note": "确认 Vulkan 可用与实际选中的设备（离散 GPU 优先）；必要时挂 DXVK/VKD3D；专业 CAD 可能自带 ANGLE 而不走 DXVK" },
+      "layer": 2,
+      "confidence": "tested",
+      "why": "依赖 Direct3D"
+    },
+    {
+      "id": "dwrite-dcomp",
+      "match": { "import_glob": ["dwrite", "dcomp", "dwmapi", "d2d1"] },
+      "action": { "kind": "manual", "note": "Neutron 11.10-240 里 dwrite/dcomp/dxcore/d2d1 是**重编译进 builtin 的源码补丁**，不是 native 替换；用 +loaddll 验证时应看到 builtin，看到 builtin 不代表补丁被 revert。**禁止 wineboot -u**" },
+      "layer": 2,
+      "confidence": "tested",
+      "why": "依赖 DirectWrite/DComp/DWM"
+    },
+    {
+      "id": "blocker-dongle",
+      "match": { "import_glob": ["hasp*", "hardlock*", "sentinel*", "rockey*", "wibu*", "codemeter*", "aladdin*"] },
+      "action": { "kind": "blocker", "note": "导入表含加密狗/许可驱动：Wine 无法加载内核驱动，结构上通常无解。考虑厂商网络许可或 Windows 虚拟机" },
+      "layer": 0,
+      "confidence": "official",
+      "why": "硬件许可保护"
+    },
+    {
+      "id": "qt-runtime",
+      "match": { "import_glob": ["qt5*", "qt6*", "qt[0-9]*"] },
+      "action": { "kind": "manual", "note": "Qt 一般自带 DLL，风险低；注意高 DPI 与字体渲染（cjk_fonts / ui_font_substitutes）" },
+      "layer": 1,
+      "confidence": "community",
+      "why": "自带 Qt 运行库"
+    },
+    {
+      "id": "java-runtime",
+      "match": { "import_glob": ["jvm", "jawt", "java*"] },
+      "action": { "kind": "manual", "note": "需要在 prefix 内装 Windows 版 JRE；Linux JRE 不能被 Wine 程序直接加载" },
+      "layer": 1,
+      "confidence": "community",
+      "why": "依赖 JVM"
+    },
+    {
+      "id": "audio-stack",
+      "match": { "import_glob": ["xaudio*", "x3daudio*", "dsound", "dmusic", "fmod*"] },
+      "action": { "kind": "manual", "note": "DirectMusic 在 Wine 下很不完整；专业音频软件先确认无声是否可接受" },
+      "layer": 2,
+      "confidence": "community",
+      "why": "依赖 XAudio/DirectSound/DirectMusic"
+    },
+    {
+      "id": "arch-32bit",
+      "match": { "arch": "x86" },
+      "action": { "kind": "manual", "note": "主程序/安装器是 32 位：用 scripts/probe-32bit.sh 实跑判定（退出码 0 可跑 / 1 报错 / 2 挂死 / 3 无法判定）。**退出码 3 ≠ 不可用**；绕开引导器的路径（mudhut offline/download）根本不需要 32 位" },
+      "layer": 1,
+      "confidence": "tested",
+      "why": "32 位 loader 层"
+    },
+    {
+      "id": "dir-offline-package",
+      "match": { "installer": "dir-offline" },
+      "action": { "kind": "manual", "note": "目录型离线包（Adobe ESD / Autodesk ODIS）：先确认 products/*/Application.json 大写软链是否齐全；Adobe CC 有 Neutron 时优先 mudhut install --method offline|download（走 HDPIM，不跑 Set-up.exe）" },
+      "layer": 0,
+      "confidence": "tested",
+      "why": "离线介质结构"
+    },
+    {
+      "id": "msi-installer",
+      "match": { "installer": "msi" },
+      "action": { "kind": "manual", "note": "MSI：wine msiexec /i <包> /qn（静默）；失败时先看 msiexec 日志" },
+      "layer": 0,
+      "confidence": "community",
+      "why": "MSI 安装引擎"
+    }
+  ]
+}

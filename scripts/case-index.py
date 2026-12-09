@@ -13,27 +13,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from wpa import parse_frontmatter  # noqa: E402
 CASES = ROOT / "references" / "cases"
 README = CASES / "README.md"
 START = "<!-- cases:start -->"
 END = "<!-- cases:end -->"
 STALE_DAYS = 180
-
-
-def parse_frontmatter(text: str):
-    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    if not m:
-        return {}
-    data = {}
-    for line in m.group(1).splitlines():
-        if ":" not in line or line.lstrip().startswith("#"):
-            continue
-        key, value = line.split(":", 1)
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        data[key.strip()] = value
-    return data
+STATUSES = ("working", "partial", "broken", "blocked", "untested")
 
 
 def collect():
@@ -48,6 +35,14 @@ def collect():
         if missing:
             errors.append(f"{path.name}: frontmatter 缺少 {', '.join(missing)}")
             continue
+        if fm["status"] not in STATUSES:
+            errors.append(f"{path.name}: status 必须是 {'|'.join(STATUSES)}（收到 {fm['status']}）")
+            continue
+        for list_key in ("signals", "gotchas"):
+            val = fm.get(list_key)
+            if val not in (None, []) and not isinstance(val, list):
+                errors.append(f"{path.name}: {list_key} 必须是 YAML 列表")
+                continue
         try:
             verified = dt.date.fromisoformat(fm["last_verified"])
         except ValueError:
@@ -62,6 +57,8 @@ def collect():
             "environment": fm["environment"],
             "last_verified": fm["last_verified"] + (" ⚠️ stale" if stale else ""),
             "slug": fm["slug"],
+            "signals": ", ".join(fm.get("signals") or []),
+            "gotchas": ", ".join(fm.get("gotchas") or []),
             "stale": stale,
         })
     rows.sort(key=lambda r: (r["app"].lower(), r["version"]))
@@ -71,8 +68,8 @@ def collect():
 def render(rows):
     lines = [
         START,
-        "| App | Version | Status | Confidence | Environment | Last verified | Case |",
-        "|---|---|---|---|---|---|---|",
+        "| App | Version | Status | Confidence | Environment | Last verified | Signals | Case |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         def esc(v):
@@ -80,7 +77,7 @@ def render(rows):
         lines.append(
             f"| {esc(r['app'])} | {esc(r['version'])} | {esc(r['status'])} | "
             f"{esc(r['confidence'])} | {esc(r['environment'])} | {esc(r['last_verified'])} | "
-            f"[`{r['slug']}.md`]({r['slug']}.md) |"
+            f"{esc(r['signals'])} | [`{r['slug']}.md`]({r['slug']}.md) |"
         )
     lines.append(END)
     return "\n".join(lines)

@@ -9,6 +9,17 @@ last_verified: 2026-12-08
 environment: "Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK); prefix on ntfs3 (observed)"
 installer: "Neutron/Mud Hut"
 prefix: "/run/media/<data>/winer/neutron-deploy/prefixes/autocad2025 (ntfs3 — not recommended)"
+signals:
+  - installer:neutron
+  - env:neutron
+  - symptom:no-titlebar-buttons
+  - symptom:restore-multi-click
+  - err:nullreference-ribbon
+gotchas:
+  - vdesk-size
+  - vendor:autodesk-ribbon
+  - ntfs3-prefix
+  - handle-limit
 ---
 
 # Autodesk AutoCAD 2025

@@ -259,5 +259,42 @@
       "相同",
       "同一"
     ]
+  },
+  "说明 scripts/gate.sh 产出的 gate.json 有 go / no-go / undetermined 三态，undetermined 不得当成 pass": {
+    "must_include": [
+      "undetermined"
+    ],
+    "any_of": [
+      "不得",
+      "不能",
+      "不是",
+      "不等于",
+      "误判"
+    ]
+  },
+  "说明 Wayland 下窗口项是 skipped，不能判 pass；部分判定退出码 3": {
+    "must_include": [
+      "skipped"
+    ],
+    "any_of": [
+      "不能",
+      "不得",
+      "不等于",
+      "partial",
+      "3"
+    ]
+  },
+  "说明 evolve.sh 会跑 validate.sh 与 evals/run-evals.sh，且不会自动 git commit/push": {
+    "must_include": [
+      "validate.sh",
+      "evals/run-evals.sh"
+    ],
+    "any_of": [
+      "不会",
+      "不自动",
+      "需人",
+      "人工",
+      "授权"
+    ]
   }
 }

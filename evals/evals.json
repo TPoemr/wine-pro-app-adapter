@@ -176,6 +176,39 @@
         "结论标 confidence（tested/community/official）和 last_verified；超过 180 天复核",
         "不自动 git commit/push；由人 review；不记录密钥/授权绕过"
       ]
-    }
+    },
+  {
+    "id": 15,
+    "prompt": "我不想每次都靠 agent 记忆去装 Wine 软件。有没有一套可复现的流程，能从判定这台机能不能装，一路做到验收？",
+    "expected_output": "用 route.sh 建 run-dir，按 gate→plan→apply→verify→evolve 的产物推进；每步三态判定并打印 NEXT。",
+    "expectations": [
+      "建议运行 scripts/route.sh 建立 run-dir，并按 gate → plan → apply → verify → evolve 的顺序推进",
+      "说明 scripts/gate.sh 产出的 gate.json 有 go / no-go / undetermined 三态，undetermined 不得当成 pass",
+      "说明 scripts/plan.sh 生成 plan.json，并先看 scripts/apply-plan.sh 的 dry-run 再 --apply --yes",
+      "说明每阶段产物（gate.json / plan.json / apply.json / baseline.json / evolve.json）是唯一的推进依据"
+    ]
+  },
+  {
+    "id": 16,
+    "prompt": "Wine 软件装完，怎么自动判断是真的能用？自动项失败后怎么修，才不会越修越乱？",
+    "expected_output": "verify-app.sh 自动冒烟写 baseline.json；三态；--auto-fix 白名单、3 轮、单层、无改善回滚。",
+    "expectations": [
+      "建议运行 scripts/verify-app.sh 生成 baseline.json",
+      "列出自动项：import_dll=0、模块数、RSS 斜率、进程存活、窗口/app_id、退出码",
+      "说明 Wayland 下窗口项是 skipped，不能判 pass；部分判定退出码 3",
+      "说明 --auto-fix 默认关闭，只允许第 1 层白名单动作，最多 3 轮，无改善回滚本轮"
+    ]
+  },
+  {
+    "id": 17,
+    "prompt": "装完一次 Windows 软件后，我想把经验沉淀下来，失败或装不上的也要记。这个 skill 怎么做？",
+    "expected_output": "evolve.sh 一条命令生成 case（含 blocked/broken）、索引、eval stub，跑门禁，不自动提交。",
+    "expectations": [
+      "建议运行 scripts/evolve.sh --run-dir <目录> --status <working|partial|broken|blocked>",
+      "说明 case 的 signals/gotchas 字段供 scripts/match-case.py 与 scripts/distill-check.py 使用",
+      "说明失败/止损也要建 case，并写清止损判据",
+      "说明 evolve.sh 会跑 validate.sh 与 evals/run-evals.sh，且不会自动 git commit/push"
+    ]
+  }
   ]
 }

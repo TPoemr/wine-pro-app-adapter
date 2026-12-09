@@ -1,0 +1,518 @@
+{
+  "schema": 1,
+  "note": "补丁 = 由证据签名触发的、可 undo 的最小改动。tier: L0=环境/gate（零风险），L1=override/DLL/宿主文件（可逆），L2=生成 shim（实验，默认拒绝）。action.kind: env_file | touch_file | reg | script | file_copy | file_delete | rewrite_paths | launcher_hint | shim | restore_backups | manual。verify.kind: env_has | reg_has | file_exists | cmd_exit0 | hint_has | no_stale_path。conflict.kind: file_exists | custom_wine | neutron_prefix | reg_value_exists。占位符: {prefix} {prefix_name} {env_file} {run_dir} {repo} {home} {nvidia_icd} {vkd3d_cache} {vdesk_auto} {shim_dll} {shim_exports}。",
+  "patches": [
+    {
+      "id": "windebug-fixme-all",
+      "tier": "L0",
+      "title": "关闭 fixme 噪声日志",
+      "trigger": {
+        "log_regex": [
+          "fixme:"
+        ],
+        "min_count": 200
+      },
+      "actions": [
+        {
+          "kind": "env_file",
+          "set": {
+            "WINEDEBUG": "fixme-all"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "env_file",
+          "unset": [
+            "WINEDEBUG"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "env_has",
+          "key": "WINEDEBUG",
+          "value": "fixme-all"
+        }
+      ],
+      "conflicts": [],
+      "confidence": "tested",
+      "source": "Neutron neutron L8975-8994 实测：关掉 d2d fixme 后日志 40413→7952 B/s（-80%）",
+      "side_effects": "诊断信息变少；排查问题前先 undo"
+    },
+    {
+      "id": "vkd3d-shader-cache-path",
+      "tier": "L0",
+      "title": "把 VKD3D shader cache 指到可用目录",
+      "trigger": {
+        "gate_warning": [
+          "stale-paths",
+          "mount_drift"
+        ],
+        "symptom": [
+          "slow-startup",
+          "shader-recompile"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "env_file",
+          "set": {
+            "VKD3D_SHADER_CACHE_PATH": "{vkd3d_cache}"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "env_file",
+          "unset": [
+            "VKD3D_SHADER_CACHE_PATH"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "env_has",
+          "key": "VKD3D_SHADER_CACHE_PATH"
+        }
+      ],
+      "conflicts": [],
+      "confidence": "tested",
+      "source": "本机实测：au2025 的 VKD3D_SHADER_CACHE_PATH 指向已失效挂载点，缓存形同虚设",
+      "side_effects": "缓存写在 prefix 内，会占几百 MB"
+    },
+    {
+      "id": "neutron-env-conf-create",
+      "tier": "L0",
+      "title": "创建 prefix 级 neutron-env.conf",
+      "trigger": {
+        "gate_warning": [
+          "neutron-env-conf-missing"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "touch_file",
+          "path": "{env_file}"
+        }
+      ],
+      "undo": [
+        {
+          "kind": "file_delete",
+          "path": "{env_file}"
+        }
+      ],
+      "verify": [
+        {
+          "kind": "file_exists",
+          "path": "{env_file}"
+        }
+      ],
+      "conflicts": [
+        {
+          "kind": "file_exists",
+          "path": "{env_file}",
+          "reason": "已存在，无需创建"
+        }
+      ],
+      "confidence": "tested",
+      "source": "neutron-appenv.conf 会被 neutron launch 覆盖；prefix 级开关必须放 neutron-env.conf",
+      "side_effects": "无（只是给 gate 一个落点）"
+    },
+    {
+      "id": "mount-drift-paths",
+      "tier": "L0",
+      "title": "修复挂载点漂移导致的失效路径",
+      "trigger": {
+        "gate_warning": [
+          "stale-paths",
+          "mount_drift"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "rewrite_paths",
+          "from_gate": "stale_paths"
+        }
+      ],
+      "undo": [
+        {
+          "kind": "restore_backups",
+          "from_ledger": true
+        }
+      ],
+      "verify": [
+        {
+          "kind": "no_stale_path"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": true,
+      "confidence": "tested",
+      "source": "本机实测：外置盘从 /run/media/ZY/<id> 换到 /mnt/data，5 个 prefix 全部 missing、shader cache 失效",
+      "side_effects": "会改写 prefix 内的配置文件；改前自动备份，可 undo"
+    },
+    {
+      "id": "prefer-discrete-gpu",
+      "tier": "L0",
+      "title": "让 Vulkan/GL 走离散 GPU",
+      "trigger": {
+        "gate_warning": [
+          "vulkan-default-integrated"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "env_file",
+          "set": {
+            "VK_ICD_FILENAMES": "{nvidia_icd}",
+            "__NV_PRIME_RENDER_OFFLOAD": "1",
+            "__GLX_VENDOR_LIBRARY_NAME": "nvidia"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "env_file",
+          "unset": [
+            "VK_ICD_FILENAMES",
+            "__NV_PRIME_RENDER_OFFLOAD",
+            "__GLX_VENDOR_LIBRARY_NAME"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "env_has",
+          "key": "VK_ICD_FILENAMES"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": true,
+      "confidence": "community",
+      "source": "本机实测：vulkaninfo 默认设备是 AMD 核显，GTX 1650 排第二；非 Neutron 路径会跑在核显上",
+      "side_effects": "强制走 NVIDIA，混合显卡机器更耗电；找不到 NVIDIA ICD 时本补丁会被拒绝"
+    },
+    {
+      "id": "vdesk-size",
+      "tier": "L0",
+      "title": "虚拟桌面缩小一圈（修标题栏命中）",
+      "trigger": {
+        "log_regex": [
+          "WM_SYSCOMMAND f012",
+          "SC_MOVE"
+        ],
+        "symptom": [
+          "no-titlebar-buttons"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "launcher_hint",
+          "set": {
+            "vdesk": "{vdesk_auto}"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "launcher_hint",
+          "unset": [
+            "vdesk"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "hint_has",
+          "key": "vdesk"
+        }
+      ],
+      "conflicts": [],
+      "confidence": "tested",
+      "source": "diagnostics §13：虚拟桌面贴边时命中测试把按钮判成标题栏",
+      "side_effects": "只写启动器提示，不改 prefix；启动器必须真的采用它"
+    },
+    {
+      "id": "wine-nobus",
+      "tier": "L0",
+      "title": "用 wine-nobus 包装（绕 D-Bus 锁反转）",
+      "trigger": {
+        "log_regex": [
+          "mountmgr",
+          "udisks2"
+        ],
+        "symptom": [
+          "stuck-initializing"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "launcher_hint",
+          "set": {
+            "wrap": "wine-nobus"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "launcher_hint",
+          "unset": [
+            "wrap"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "hint_has",
+          "key": "wrap"
+        }
+      ],
+      "conflicts": [],
+      "confidence": "tested",
+      "source": "vendor-originlab：mountmgr 与 udisks2 的 AB-BA 锁反转导致永远卡在初始化",
+      "side_effects": "遮住 /run/dbus，prefix 内程序看不到宿主 D-Bus（专业软件一般无影响）"
+    },
+    {
+      "id": "ucrtbase-override",
+      "tier": "L1",
+      "title": "补 *ucrtbase override",
+      "trigger": {
+        "log_regex": [
+          "import_dll",
+          "api-ms-win-crt"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\DllOverrides",
+          "values": {
+            "*ucrtbase": "native,builtin"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\DllOverrides",
+          "delete": [
+            "*ucrtbase"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Software\\Wine\\DllOverrides",
+          "name": "*ucrtbase",
+          "value": "native,builtin"
+        }
+      ],
+      "conflicts": [
+        {
+          "kind": "neutron_prefix",
+          "reason": "Neutron 用 neutron-natives-staged.json 管理 native/override，手工写入会与 provision 失配"
+        }
+      ],
+      "confidence": "tested",
+      "source": "methodology §4：注册表写全单词 native,builtin；环境变量优先",
+      "side_effects": "改 HKCU；已记入账本，可 undo"
+    },
+    {
+      "id": "vcruntime-overrides",
+      "tier": "L1",
+      "title": "补 VC++ 运行库 override",
+      "trigger": {
+        "log_regex": [
+          "import_dll",
+          "DLL not found"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\DllOverrides",
+          "values": {
+            "*msvcp140": "native,builtin",
+            "*msvcp140_1": "native,builtin",
+            "*msvcp140_2": "native,builtin",
+            "*vcruntime140": "native,builtin",
+            "*vcruntime140_1": "native,builtin",
+            "*concrt140": "native,builtin",
+            "*vcomp140": "native,builtin",
+            "*vccorlib140": "native,builtin",
+            "*vcamp140": "native,builtin",
+            "*mfc140": "native,builtin",
+            "*mfc140u": "native,builtin",
+            "*atl140": "native,builtin"
+          }
+        }
+      ],
+      "undo": [
+        {
+          "kind": "reg",
+          "key": "HKCU\\Software\\Wine\\DllOverrides",
+          "delete": [
+            "*msvcp140",
+            "*msvcp140_1",
+            "*msvcp140_2",
+            "*vcruntime140",
+            "*vcruntime140_1",
+            "*concrt140",
+            "*vcomp140",
+            "*vccorlib140",
+            "*vcamp140",
+            "*mfc140",
+            "*mfc140u",
+            "*atl140"
+          ]
+        }
+      ],
+      "verify": [
+        {
+          "kind": "reg_has",
+          "key": "HKCU\\Software\\Wine\\DllOverrides",
+          "name": "*vcruntime140",
+          "value": "native,builtin"
+        }
+      ],
+      "conflicts": [
+        {
+          "kind": "neutron_prefix",
+          "reason": "Neutron 的 microsoft provision 已写 12 条 MS override，手工再写会与账本失配"
+        }
+      ],
+      "confidence": "tested",
+      "source": "methodology §4 + vendor-originlab 三件套",
+      "side_effects": "改 HKCU；已记入账本，可 undo"
+    },
+    {
+      "id": "dll-case-links",
+      "tier": "L1",
+      "title": "补 DLL 大写名硬链接",
+      "trigger": {
+        "log_regex": [
+          "import_dll",
+          "DLL not found"
+        ],
+        "symptom": [
+          "dll-case-mismatch"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "script",
+          "cmd": "scripts/fix-dll-case.sh --prefix {prefix} --apply"
+        }
+      ],
+      "undo": [
+        {
+          "kind": "manual",
+          "note": "fix-dll-case.sh 没有 --revert；请用 snapshot-prefix.sh --restore 回滚，或按脚本输出删除它创建的硬链接"
+        }
+      ],
+      "verify": [
+        {
+          "kind": "cmd_exit0",
+          "cmd": "scripts/fix-dll-case.sh --prefix {prefix} --dry-run"
+        }
+      ],
+      "conflicts": [
+        {
+          "kind": "custom_wine",
+          "reason": "Neutron/mudhut 已处理大小写（restored_wine_builtins 在案）"
+        }
+      ],
+      "confidence": "tested",
+      "source": "vendor-originlab：ext4 大小写敏感导致 VCRUNTIME140.dll 加载失败",
+      "side_effects": "在 prefix 内创建硬链接；undo 需走快照"
+    },
+    {
+      "id": "index-theme",
+      "tier": "L1",
+      "title": "修复用户 hicolor 图标主题索引",
+      "trigger": {
+        "log_regex": [
+          "Theme directory .* has no size field"
+        ],
+        "symptom": [
+          "desktop-icons-missing",
+          "应用页没有图标"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "file_copy",
+          "src": "/usr/share/icons/hicolor/index.theme",
+          "dst": "{home}/.local/share/icons/hicolor/index.theme"
+        },
+        {
+          "kind": "script",
+          "cmd": "gtk-update-icon-cache -f -t {home}/.local/share/icons/hicolor"
+        }
+      ],
+      "undo": [
+        {
+          "kind": "restore_backups",
+          "from_ledger": true
+        },
+        {
+          "kind": "script",
+          "cmd": "gtk-update-icon-cache -f -t {home}/.local/share/icons/hicolor"
+        }
+      ],
+      "verify": [
+        {
+          "kind": "file_exists",
+          "path": "{home}/.local/share/icons/hicolor/index.theme"
+        },
+        {
+          "kind": "cmd_exit0",
+          "cmd": "gtk-update-icon-cache -f -t {home}/.local/share/icons/hicolor"
+        }
+      ],
+      "conflicts": [],
+      "confidence": "tested",
+      "source": "vendor-adobe §6.6 + 2.4.1 修正：不要手写精简 index.theme（会连带干掉桌面主目录/回收站图标）",
+      "side_effects": "会覆盖用户手写的 index.theme（改前自动备份）"
+    },
+    {
+      "id": "shim-missing-exports",
+      "tier": "L2",
+      "title": "为缺失导出生成 winelib stub（实验）",
+      "trigger": {
+        "log_regex": [
+          "import_dll.*function",
+          "undefined symbol"
+        ]
+      },
+      "actions": [
+        {
+          "kind": "shim",
+          "dll": "{shim_dll}",
+          "exports": "{shim_exports}",
+          "out": "{prefix}/.wine-patches/shims"
+        }
+      ],
+      "undo": [
+        {
+          "kind": "file_delete",
+          "path": "{prefix}/.wine-patches/shims/{shim_dll}.dll.so"
+        }
+      ],
+      "verify": [
+        {
+          "kind": "file_exists",
+          "path": "{prefix}/.wine-patches/shims/{shim_dll}.dll.so"
+        }
+      ],
+      "conflicts": [],
+      "requires_confirm": true,
+      "experimental": true,
+      "confidence": "community",
+      "source": "Neutron external/ucrtshim 是同类做法的现成模板；winegcc -shared 实测产出 .dll.so（纯 ELF）",
+      "side_effects": "只生成 stub，**不保证能被加载**；加载需 WINEDLLPATH + override 实测验证。stub 返回 0 可能掩盖真实行为，只适合「缺一个导出就整体加载失败」的场景"
+    }
+  ]
+}

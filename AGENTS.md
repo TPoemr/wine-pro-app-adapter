@@ -79,6 +79,22 @@ scripts/analyze-installer.sh --file <安装包> --out report.md
 
 7. **同一 DLL 别在环境变量和注册表里设不同策略**——环境变量优先，注册表改了会像没生效。Wine 两种写法都接受（override 只首字母有效：`n`=`native`、`b`=`builtin`）；约定环境变量用 `n/b`、注册表用 `native,builtin` 只为可读性，不是语法限制。
 
+## 2.6 流程（先看这一段）
+
+不要凭记忆按顺序调脚本：`route.sh` 会建 run-dir 并根据已有产物打印唯一 NEXT。
+
+```bash
+scripts/route.sh --app "<名称>" --installer <包> --prefix <P>
+scripts/gate.sh  --prefix <P> --installer <包> --run-dir <run>   # 0=go 1=no-go 3=undetermined
+scripts/plan.sh  --run-dir <run> --app "<名称>" --installer <包> --prefix <P>
+scripts/apply-plan.sh --plan <run>/plan.json --prefix <P>       # 默认 dry-run；--apply --yes 才写
+scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run>  # 0=auto-pass 1=fail 3=partial
+scripts/evolve.sh --run-dir <run> --app "<名称>" --status <working|partial|broken|blocked>
+```
+
+三态（pass/fail/undetermined）、自主性分级与 run-dir 契约见 `references/agent-protocol.md`；
+补丁分层/账本/回滚/自动修复边界见 `references/patching.md`。**undetermined 不得写成 pass。**
+
 ## 脚本用法
 
 所有脚本 `set -uo pipefail`、参数化、无硬编码路径。**用 `--help` 或不带参数运行可看到完整用法和错误提示。**

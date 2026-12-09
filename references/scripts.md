@@ -2,7 +2,19 @@
 
 | 脚本 | 用途 | 关键参数 |
 |---|---|---|
-| `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告 | `--file` `--out` `--keep` |
+| `route.sh` | 唯一入口：建 run-dir、判定阶段、打印 NEXT | `--app` `--installer` `--prefix` `--resume` `--json` |
+| `gate.sh` | 环境闸门：三态判决，写 `gate.json` | `--prefix` `--installer` `--run-dir` `--wine` `--skip-32bit` |
+| `plan.sh` | 预检+案例匹配+资料检索 → `plan.json` | `--run-dir` `--app` `--installer` `--prefix` `--offline` |
+| `apply-plan.sh` | 执行计划（默认 dry-run、备份、幂等） | `--plan` `--prefix` `--apply --yes` `--only` `--skip` |
+| `patch.sh` | 补丁库：list/suggest/apply/undo/verify | `--id` `--prefix` `--gate` `--log` `--yes` |
+| `verify-app.sh` | 自动冒烟：启动+采样+判定 → `baseline.json` | `--prefix` `--exe` `--launcher` `--wine` `--app-id` `--auto-fix` |
+| `evolve.sh` | 一键沉淀：case+索引+eval+门禁+版本建议 | `--run-dir` `--app` `--slug` `--status` `--bump` `--dry-run` |
+| `snapshot-prefix.sh` | rsync 硬链接快照 / 恢复 | `--prefix` `--name` `--list` `--restore` `--keep` |
+| `match-case.py` | 按信号给历史 case 打分 | `--facts` `--app` `--symptom` `--top` `--json` |
+| `research-app.sh` | 本地 vendor/case 检索 + 指定 URL 抓取 | `--app` `--url` `--record` `--offline` |
+| `distill-check.py` | 知识上升提示（只读） | `--cases-dir` `--min-count` `--json` |
+| `metrics.py` | 统计 run-dir：阶段、判决、补丁、修复轮次 | `--runs-dir` `--last` `--json` |
+| `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告 | `--file` `--out` `--facts` `--plan` `--keep` |
 | `wine-env-probe.sh` | 环境探测与就绪检查（含 32 位实跑判决） | `--prefix` `--exe` |
 | `probe-32bit.sh` | 32 位能力实跑探针（唯一可信判据） | `--wine` `--prefix` `--timeout` |
 | `install-ucrt-fwd.sh` | 装 UCRT API-set 转发器 | `--prefix` `--dry-run` |
@@ -18,6 +30,16 @@
 注意 `--vdesk` 格式不同：`diag-window-click.sh` 要 `<名字,WxH>`，`new-app-launcher.sh` 只要 `<WxH>`。
 
 诊断脚本的判读规则写在各自脚本顶部注释和 `diagnostics.md` 里。
+
+## 数据文件（随 skill 分发，纯数据不执行）
+
+| 文件 | 内容 |
+|---|---|
+| `scripts/data/plan-rules.json` | 导入表/安装器类型 → 确定性动作（script/winetricks/manual/blocker） |
+| `scripts/data/patches.json` | 经验补丁库（L0/L1/L2、副作用、undo、触发条件） |
+| `scripts/data/error-signatures.json` | 日志错误特征 → 层/处置建议 |
+
+改这些文件后必须跑 `./validate.sh`（schema、id 唯一、动作类型合法、引用的脚本存在）。
 
 ## UCRT 脚本的下载来源
 

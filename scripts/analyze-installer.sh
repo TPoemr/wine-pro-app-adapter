@@ -5,6 +5,8 @@
 #   analyze-installer.sh --file <安装包> [--out <报告路径>] [--keep]
 #   analyze-installer.sh --file setup.exe --out report.md
 #   analyze-installer.sh --file app.msi --keep      # 保留解包目录供进一步检查
+#   analyze-installer.sh --file <包> --facts facts.json          # 只导出机器可读事实
+#   analyze-installer.sh --file <包> --plan plan.json --prefix <P> # 事实 + 规则 → 可执行计划
 #
 # 为什么需要它：
 #   专业软件在 Wine 下失败，绝大多数不是因为"装不上"，而是装完后在某一层缺依赖：
@@ -21,6 +23,7 @@
 #   3. 找主程序 PE 与若干候选 exe/dll
 #   4. 用 objdump 读导入表，把依赖按"风险类别"分组
 #   5. 映射到本 skill 的五层关卡，输出 Markdown 报告与建议步骤
+#   6. 可选：导出 facts.json（机器可读）与 plan.json（规则引擎合成，交给 apply-plan.sh）
 #
 # 依赖（缺则自动降级，不中断）：
 #   必需：file、objdump（binutils）
@@ -29,16 +32,25 @@
 # 退出码：0 分析完成；1 无法识别/无法解包；2 参数错误
 #
 # ★ 本脚本只读安装包、只写临时目录与报告，不碰 prefix、不执行安装器。★
+# shellcheck shell=bash
 
 set -uo pipefail
+# shellcheck source=lib/common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 FILE=""
 OUT=""
 KEEP=0
 TMP=""
+FACTS=""
+PLAN=""
+PREFIX=""
+APP=""
+SLUG=""
+CUSTOM_WINE=""
 
 usage() {
-    sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 cleanup() {
@@ -51,8 +63,14 @@ cleanup() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --file) FILE="${2:-}"; shift 2 2>/dev/null || shift ;;
-        --out)  OUT="${2:-}";  shift 2 2>/dev/null || shift ;;
+        --file)   [ $# -ge 2 ] || { wpa_err "--file 缺少取值"; exit 2; }; FILE="${2:-}"; shift 2 ;;
+        --out)    [ $# -ge 2 ] || { wpa_err "--out 缺少取值"; exit 2; }; OUT="${2:-}"; shift 2 ;;
+        --facts)  [ $# -ge 2 ] || { wpa_err "--facts 缺少取值"; exit 2; }; FACTS="${2:-}"; shift 2 ;;
+        --plan)   [ $# -ge 2 ] || { wpa_err "--plan 缺少取值"; exit 2; }; PLAN="${2:-}"; shift 2 ;;
+        --prefix) [ $# -ge 2 ] || { wpa_err "--prefix 缺少取值"; exit 2; }; PREFIX="${2:-}"; shift 2 ;;
+        --app)    [ $# -ge 2 ] || { wpa_err "--app 缺少取值"; exit 2; }; APP="${2:-}"; shift 2 ;;
+        --slug)   [ $# -ge 2 ] || { wpa_err "--slug 缺少取值"; exit 2; }; SLUG="${2:-}"; shift 2 ;;
+        --custom-wine) [ $# -ge 2 ] || { wpa_err "--custom-wine 缺少取值"; exit 2; }; CUSTOM_WINE="${2:-}"; shift 2 ;;
         --keep) KEEP=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) printf '未知参数: %s\n' "$1" >&2; usage >&2; exit 2 ;;
@@ -220,6 +238,9 @@ printf '\n  → 解包中'
 if [ "$TYPE" = "offline-dir" ]; then
     # 目录型离线包不需要解包：payload 本来就是目录里的文件
     printf ' … 跳过（目录型包无需解包）\n'
+    # ★ 目录型包的 payload 就在包里：把 EXTRACT 指向包本身，后面的主程序发现与导入表
+    #   分析才能复用同一套逻辑。注意 cleanup 只删 $TMP，不会碰用户的安装包目录。
+    EXTRACT="$FILE_ABS"
     EXTRACTED=1
 elif try_extract "$EXTRACTOR"; then
     EXTRACTED=1
@@ -245,7 +266,7 @@ N_FILES=0; N_PE=0
 if [ $EXTRACTED -eq 1 ]; then
     N_FILES=$(find "$EXTRACT" -type f 2>/dev/null | wc -l)
     N_PE=$(find "$EXTRACT" -type f \( -iname '*.exe' -o -iname '*.dll' -o -iname '*.sys' \) 2>/dev/null | wc -l)
-    printf '  解出文件  : %s 个（其中 exe/dll/sys: %s）\n' "$N_FILES" "$N_PE"
+    printf '  包内文件  : %s 个（其中 exe/dll/sys: %s）\n' "$N_FILES" "$N_PE"
 fi
 
 # ---------------------------------------------------------------- 3. 找主程序
@@ -506,7 +527,117 @@ fi
 
 printf '\n  报告: %s\n' "$OUT"
 printf '  风险项: %s 条\n' "$(wc -l < "$RISK_FILE" 2>/dev/null || echo 0)"
+
+# ---------------------------------------------------------------- 7. facts / plan
+# facts.json：把这次静态分析的结果固化成机器可读格式，plan-engine.py 靠它做规则匹配。
+ARCH_NORM="unknown"
+case "$ARCH" in
+    *"32 位"*) ARCH_NORM="x86" ;;
+    *"64 位"*) ARCH_NORM="x64" ;;
+esac
+MAIN_PE_REL="${MAIN_PE#$EXTRACT/}"
+
+write_facts() {
+    local out="$1"
+    python3 - "$out" "$FILE_ABS" "$BASE" "$TYPE" "$TYPE_DESC" "$SIZE" "$SHA" "$ARCH_NORM" \
+        "$MAIN_PE_REL" "$SELF_PE" "$EXTRACTED" "$N_FILES" "$N_PE" "$ANALYZED" "$IS_DOTNET" \
+        "$IMPORTS_FILE" "$CLASSIFIED" "$NOTES" "$APP" <<'PY' || return 1
+import json, os, sys
+(out, path, base, typ, type_desc, size, sha, arch, main_pe, self_pe, extracted,
+ n_files, n_pe, analyzed, dotnet, imports_file, classified_file, notes, app) = sys.argv[1:20]
+
+def read_lines(p):
+    if not p or not os.path.isfile(p):
+        return []
+    with open(p, encoding="utf-8", errors="replace") as fh:
+        return [ln.strip() for ln in fh if ln.strip()]
+
+classified = {}
+for line in read_lines(classified_file):
+    if "|" in line:
+        cat, hits = line.split("|", 1)
+        classified[cat] = hits.split()
+
+notes_list = [n.strip("- ").strip() for n in (notes or "").split("\\n") if n.strip()]
+
+data = {
+    "schema": 1,
+    "app": app,
+    "installer": {
+        "path": path, "base": base, "type": typ,
+        "type_desc": type_desc, "size": size, "sha256_16": sha,
+    },
+    "arch": arch,
+    "main_pe": main_pe,
+    "self_pe": self_pe == "1",
+    "extracted": extracted == "1",
+    "files": int(n_files or 0),
+    "pe_files": int(n_pe or 0),
+    "imports_analyzed": int(analyzed or 0),
+    "dotnet": dotnet == "1",
+    "imports": read_lines(imports_file)[:2000],
+    "classified": classified,
+    "notes": notes_list,
+}
+tmp = out + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, ensure_ascii=False, indent=2)
+    fh.write("\n")
+os.replace(tmp, out)
+PY
+}
+
+FACTS_OUT="$FACTS"
+[ -n "$PLAN" ] && [ -z "$FACTS_OUT" ] && FACTS_OUT="$TMP/facts.json"
+
+if [ -n "$FACTS_OUT" ]; then
+    command -v python3 >/dev/null 2>&1 || { wpa_err "--facts/--plan 需要 python3"; cleanup; exit 2; }
+    if write_facts "$FACTS_OUT"; then
+        printf '  事实: %s\n' "$FACTS_OUT"
+    else
+        wpa_err "facts 写入失败: $FACTS_OUT"
+        cleanup
+        exit 1
+    fi
+fi
+
+if [ -n "$PLAN" ]; then
+    CUSTOM=0
+    if [ "$CUSTOM_WINE" = "1" ]; then
+        CUSTOM=1
+    elif [ "$CUSTOM_WINE" != "0" ] && [ -n "$PREFIX" ] && wpa_is_neutron_prefix "$PREFIX"; then
+        CUSTOM=1
+    fi
+    NEUTRON=0
+    [ -n "$PREFIX" ] && wpa_is_neutron_prefix "$PREFIX" && NEUTRON=1
+    if python3 "$WPA_ROOT/scripts/lib/plan-engine.py" \
+            --facts "$FACTS_OUT" --out "$PLAN" \
+            --app "$APP" --slug "${SLUG:-$(wpa_slug "$APP")}" \
+            --installer "$FILE_ABS" --prefix "$PREFIX" \
+            --custom-wine "$CUSTOM" --neutron-prefix "$NEUTRON"; then
+        printf '  计划: %s\n' "$PLAN"
+    else
+        wpa_err "plan 生成失败"
+        cleanup
+        exit 1
+    fi
+fi
+
 printf '\n════════════════════════════════════════════\n'
+
+if [ -n "$PLAN" ]; then
+    wpa_next \
+        "scripts/apply-plan.sh --plan \"$PLAN\" --prefix \"${PREFIX:-<prefix>}\" --dry-run" \
+        "references/preflight.md、references/patching.md" \
+        "apply 退出码 3=计划含 blocker → 停手" \
+        "不看 dry-run 直接 --apply"
+else
+    wpa_next \
+        "scripts/plan.sh --run-dir <run-dir> --app \"${APP:-<软件名>}\" --installer \"$FILE_ABS\" --prefix \"${PREFIX:-<prefix>}\"（把预检、案例、资料合成 plan.json）" \
+        "references/preflight.md（报告解读）" \
+        "预检只做静态分析：报告里没有风险 ≠ 一定能跑，仍要过闸门与验收" \
+        "把预检当成安装许可 / 跳过闸门直接开装"
+fi
 
 cleanup
 exit 0

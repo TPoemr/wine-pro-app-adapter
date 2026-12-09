@@ -9,6 +9,18 @@ last_verified: 2026-12-08
 environment: "Arch Linux / Neutron Wine 11.10-240 / Wayland / AMD Cezanne (radeonsi), ext4"
 installer: "Origin installer via Neutron/Wine"
 prefix: "~/.local/share/neutron/prefixes/origin2025b (ext4, ~6.7 GB)"
+signals:
+  - installer:neutron
+  - env:neutron
+  - err:import_dll
+  - symptom:oom-linear-growth
+  - symptom:stuck-initializing
+gotchas:
+  - ucrt-forwarders
+  - vcrun-runtime
+  - dll-case-mismatch
+  - dbus-lock-inversion
+  - vdesk-size
 ---
 
 # OriginLab Origin 2025b

@@ -9,6 +9,19 @@ last_verified: 2026-12-08
 environment: "Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK) + AMD Cezanne"
 installer: "Adobe CC offline package via mudhut install --method offline"
 prefix: "~/.local/share/neutron/prefixes/au2025 (ext4, ~3.3 GB)"
+signals:
+  - installer:offline-dir
+  - env:neutron
+  - symptom:missing-icons
+  - symptom:launcher-exit
+  - err:stale-mount
+gotchas:
+  - neutron-xdg-redirect
+  - hicolor-index-theme
+  - desktop-exec-target
+  - ntfs3-prefix
+  - adobe-offline-mudhut
+  - mount-drift
 ---
 
 # Adobe Audition 2025

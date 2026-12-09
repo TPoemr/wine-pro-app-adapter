@@ -199,10 +199,11 @@ for f in "$ROOT"/scripts/*.sh "$ROOT"/*.sh "$ROOT"/evals/*.sh; do
 done
 shopt -u nullglob
 
-# Python 脚本语法检查
-for f in "$ROOT"/evals/*.py; do
+# Python 脚本语法检查（evals + scripts + scripts/lib）
+shopt -s nullglob
+for f in "$ROOT"/evals/*.py "$ROOT"/scripts/*.py "$ROOT"/scripts/lib/*.py; do
     [[ -f "$f" ]] || continue
-    base="$(basename "$f")"
+    base="${f#"$ROOT"/}"
     if python3 -m py_compile "$f" 2>/dev/null; then
         ok "$base 语法正确"
     else
@@ -210,7 +211,8 @@ for f in "$ROOT"/evals/*.py; do
         python3 -m py_compile "$f" 2>&1 | head -3 | sed 's/^/      /' >&2
     fi
 done
-rm -rf "$ROOT"/evals/__pycache__ 2>/dev/null || true
+shopt -u nullglob
+rm -rf "$ROOT"/evals/__pycache__ "$ROOT"/scripts/__pycache__ "$ROOT"/scripts/lib/__pycache__ 2>/dev/null || true
 
 # ---------------------------------------------------------------- 6. 官方校验器
 head_ "6. 官方 skills-ref 校验器"
@@ -248,6 +250,116 @@ if [ -x "$ROOT/evals/run-evals.sh" ]; then
     fi
 else
     warn "未找到 evals/run-evals.sh"
+fi
+
+# ---------------------------------------------------------------- 7b. 2.6 数据与引用
+head_ "7b. 2.6 数据文件 / case 字段 / 脚本引用"
+if command -v python3 >/dev/null 2>&1; then
+    if python3 - "$ROOT" <<'PY'
+import json, os, re, sys, glob
+root = sys.argv[1]
+fails = []
+oks = []
+
+def load(p):
+    with open(p, encoding="utf-8") as fh:
+        return json.load(fh)
+
+pr = os.path.join(root, "scripts", "data", "plan-rules.json")
+if os.path.isfile(pr):
+    d = load(pr)
+    ids = set()
+    kinds = {"script", "winetricks", "dll_override", "win_version", "vdesk", "manual", "blocker"}
+    for r in d.get("rules", []):
+        rid = r.get("id", "")
+        if not rid:
+            fails.append("plan-rules: 有规则缺少 id")
+        if rid in ids:
+            fails.append(f"plan-rules: id 重复 {rid}")
+        ids.add(rid)
+        kind = (r.get("action") or {}).get("kind")
+        if kind not in kinds:
+            fails.append(f"plan-rules: {rid} 的 action.kind 非法: {kind}")
+        cmd = (r.get("action") or {}).get("cmd", "")
+        m = re.match(r"^(?:bash )?(scripts/[A-Za-z0-9._/-]+)", cmd or "")
+        if cmd and m and not os.path.exists(os.path.join(root, m.group(1))):
+            fails.append(f"plan-rules: {rid} 引用了不存在的脚本 {m.group(1)}")
+    oks.append(f"plan-rules.json（{len(ids)} 条规则）")
+else:
+    fails.append("缺 scripts/data/plan-rules.json")
+
+pp = os.path.join(root, "scripts", "data", "patches.json")
+if os.path.isfile(pp):
+    d = load(pp)
+    ids = set()
+    for p in d.get("patches", []):
+        pid = p.get("id", "")
+        if not pid:
+            fails.append("patches: 有补丁缺少 id")
+        if pid in ids:
+            fails.append(f"patches: id 重复 {pid}")
+        ids.add(pid)
+        if p.get("tier") not in ("L0", "L1", "L2"):
+            fails.append(f"patches: {pid} 的 tier 非法: {p.get('tier')}")
+        if not isinstance(p.get("actions"), list) or not p.get("actions"):
+            fails.append(f"patches: {pid} 缺少 actions")
+    oks.append(f"patches.json（{len(ids)} 个补丁）")
+else:
+    fails.append("缺 scripts/data/patches.json")
+
+es = os.path.join(root, "scripts", "data", "error-signatures.json")
+if os.path.isfile(es):
+    load(es)
+    oks.append("error-signatures.json")
+else:
+    fails.append("缺 scripts/data/error-signatures.json")
+
+ref_re = re.compile(r"scripts/[A-Za-z0-9_-]+\.(?:sh|py)")
+files = [os.path.join(root, "SKILL.md")]
+files += glob.glob(os.path.join(root, "references", "*.md"))
+files += glob.glob(os.path.join(root, "scripts", "*.sh"))
+missing = set()
+for f in files:
+    if not os.path.isfile(f):
+        continue
+    txt = open(f, encoding="utf-8", errors="replace").read()
+    for ref in ref_re.findall(txt):
+        if not os.path.exists(os.path.join(root, ref)):
+            missing.add(f"{os.path.relpath(f, root)} -> {ref}")
+if missing:
+    for m in sorted(missing):
+        fails.append(f"引用了不存在的脚本: {m}")
+else:
+    oks.append("文档/脚本里引用的 scripts/* 全部存在")
+
+sys.path.insert(0, os.path.join(root, "scripts", "lib"))
+from wpa import parse_frontmatter
+statuses = {"working", "partial", "broken", "blocked", "untested"}
+for f in glob.glob(os.path.join(root, "references", "cases", "*.md")):
+    if os.path.basename(f) in ("README.md", "_template.md"):
+        continue
+    fm = parse_frontmatter(open(f, encoding="utf-8").read())
+    if fm.get("status") not in statuses:
+        fails.append(f"{os.path.basename(f)}: status 非法 {fm.get('status')}")
+    for k in ("signals", "gotchas"):
+        if k in fm and not isinstance(fm[k], list):
+            fails.append(f"{os.path.basename(f)}: {k} 必须是列表")
+    if not fm.get("signals"):
+        fails.append(f"{os.path.basename(f)}: 缺 signals（match-case 依赖）")
+    if not fm.get("gotchas"):
+        fails.append(f"{os.path.basename(f)}: 缺 gotchas（distill-check 依赖）")
+if not fails:
+    oks.append("case frontmatter（status/signals/gotchas）合规")
+
+for o in oks:
+    print(f"  ✅ {o}")
+for x in fails:
+    print(f"  ❌ {x}", file=sys.stderr)
+sys.exit(1 if fails else 0)
+PY
+    then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); fi
+else
+    warn "无 python3，跳过 7b"
 fi
 
 # ---------------------------------------------------------------- 8. 脚本安全回归

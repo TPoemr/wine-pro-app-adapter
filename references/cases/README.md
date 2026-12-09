@@ -7,9 +7,9 @@
 - 超过 180 天未复核的 case 会标 `⚠️ stale`；`--strict` 会把它当失败。
 
 <!-- cases:start -->
-| App | Version | Status | Confidence | Environment | Last verified | Case |
-|---|---|---|---|---|---|---|
-| Adobe Audition | 2025 v25.6.0.097 (win64) | working | tested | Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK) + AMD Cezanne | 2026-12-08 | [`audition-2025.md`](audition-2025.md) |
-| Autodesk AutoCAD | 2025 | partial | tested | Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK); prefix on ntfs3 (observed) | 2026-12-08 | [`autocad-2025.md`](autocad-2025.md) |
-| OriginLab Origin | 2025b | working | tested | Arch Linux / Neutron Wine 11.10-240 / Wayland / AMD Cezanne (radeonsi), ext4 | 2026-12-08 | [`origin-2025b.md`](origin-2025b.md) |
+| App | Version | Status | Confidence | Environment | Last verified | Signals | Case |
+|---|---|---|---|---|---|---|---|
+| Adobe Audition | 2025 v25.6.0.097 (win64) | working | tested | Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK) + AMD Cezanne | 2026-12-08 | installer:offline-dir, env:neutron, symptom:missing-icons, symptom:launcher-exit, err:stale-mount | [`audition-2025.md`](audition-2025.md) |
+| Autodesk AutoCAD | 2025 | partial | tested | Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK); prefix on ntfs3 (observed) | 2026-12-08 | installer:neutron, env:neutron, symptom:no-titlebar-buttons, symptom:restore-multi-click, err:nullreference-ribbon | [`autocad-2025.md`](autocad-2025.md) |
+| OriginLab Origin | 2025b | working | tested | Arch Linux / Neutron Wine 11.10-240 / Wayland / AMD Cezanne (radeonsi), ext4 | 2026-12-08 | installer:neutron, env:neutron, err:import_dll, symptom:oom-linear-growth, symptom:stuck-initializing | [`origin-2025b.md`](origin-2025b.md) |
 <!-- cases:end -->

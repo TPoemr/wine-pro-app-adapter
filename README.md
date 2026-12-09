@@ -35,6 +35,23 @@
 
 ---
 
+## 可复现流程（2.6）
+
+从“这台机能不能装”到“装完真的能用”，每一阶段都落文件、可复现：
+
+```bash
+scripts/route.sh   --app "<名称>" --installer <包> --prefix <P>   # 建 run-dir，打印唯一 NEXT
+scripts/gate.sh    --prefix <P> --installer <包> --run-dir <run>  # 三态闸门 → gate.json
+scripts/plan.sh    --run-dir <run> --app "<名称>" --installer <包> --prefix <P>
+scripts/apply-plan.sh --plan <run>/plan.json --prefix <P>          # 默认 dry-run
+scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run>     # 自动冒烟 → baseline.json
+scripts/evolve.sh  --run-dir <run> --app "<名称>" --status <working|partial|broken|blocked>
+```
+
+`gate → plan → apply → verify → evolve` 的产物（JSON）是唯一推进依据；三态判定
+（pass / fail / undetermined）与自主性分级见 `references/agent-protocol.md`。
+`verify-app.sh` 只判可量化项，Wayland 下的窗口项是 `skipped`（不是 pass）；视觉/功能项仍要人确认。
+
 ## 核心理念：五层适配关卡
 
 所有已知问题都能归到这五层之一。按顺序排查，多数问题会在某一层直接定位：
@@ -318,7 +335,7 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 ```bash
 ./validate.sh          # 全部检查（结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals）
 ./validate.sh --quick  # 跳过官方校验器（未装 skills-ref 时）
-./evals/run-evals.sh   # 评测集：14 场景 + 26 触发样本 + 评分器元测试
+./evals/run-evals.sh   # 评测集：17 场景 + 30 触发样本 + 评分器元测试
 ```
 
 校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`、evals 结构一致性。
@@ -357,7 +374,9 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 这个 skill 不是一次性文档，而是会随每次真实安装变厚：
 
 - `references/cases/`：每个软件一份实测档案（environment / 症状 / 根因 / 修复 / 验证 / confidence / last_verified）。
-- `scripts/new-case.sh`：从模板新建 case；`scripts/case-index.py --write` 生成索引，`--check` 校验一致性，超过 180 天标 stale。
+- `scripts/evolve.sh`：一条命令把 run-dir 沉淀为 case + 索引 + eval stub，并跑门禁；失败/止损（`blocked|broken`）也进案例库。
+- `scripts/new-case.sh`：手工新建 case；`scripts/case-index.py --write` 生成索引，超过 180 天标 stale。
+- `scripts/distill-check.py`：同一 gotcha 跨案例出现 ≥2 次时提示上升到通用层。
 - `references/evolution.md`：证据驱动、人工门禁的进化协议；agent 负责观察、记录、提 PR，人负责判断、合并、发布。
 - 每次真实 bug 都要加一条 `evals.json` 回归断言，防止修好又退化。
 
