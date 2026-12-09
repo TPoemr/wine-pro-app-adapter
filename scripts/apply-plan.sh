@@ -195,7 +195,7 @@ os.replace(tmp, path)
 PY
     wpa_next \
         "确认清单无误后执行：scripts/apply-plan.sh --plan \"$PLAN\" --prefix \"$PREFIX_ABS\" --apply --yes" \
-        "references/patching.md（分层 / 账本 / 回滚）" \
+        "references/patching.md §3 安全流程 / §5 回滚矩阵" \
         "退出码 3=blocker 或需要确认；1=某步失败 → 用 apply.json 定位，必要时快照回滚" \
         "不看 dry-run 直接 --apply / 未备份就写 prefix"
     dump_json
@@ -350,7 +350,7 @@ wpa_note "apply.json: $RUN_DIR/apply.json"
 if [ "$FAILED" -ne 0 ]; then
     wpa_next \
         "scripts/apply-plan.sh --plan \"$PLAN\" --apply --yes --only <失败id>（先看日志）" \
-        "references/patching.md、$RUN_DIR/logs/apply-*.log" \
+        "references/patching.md §5 回滚矩阵、$RUN_DIR/logs/apply-*.log" \
         "回滚：恢复 $BACKUP_DIR/user.reg 或用 scripts/snapshot-prefix.sh --restore" \
         "失败后继续叠加下一条动作"
     dump_json
@@ -359,7 +359,7 @@ fi
 
 wpa_next \
     "scripts/verify-app.sh --prefix \"$PREFIX_ABS\" --exe <主程序> --run-dir \"$RUN_DIR\"" \
-    "references/acceptance.md（自动项 vs 人工项）" \
+    "references/acceptance.md §自动项 / §人工项" \
     "自动项 fail → 加 --auto-fix（最多 3 轮、单层、无改善即回滚）" \
     "只看界面出来就判成功 / 一次改多层"
 dump_json

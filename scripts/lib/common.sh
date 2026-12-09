@@ -112,6 +112,10 @@ wpa_ask() {
     printf '选项  : %s\n' "${2:--}"
     printf '建议  : %s\n' "${3:--}"
     printf '不做  : %s\n' "${4:--}"
+    # 2.6.1：ASK 必须落盘，换会话也能看到「上次问到哪、人怎么答」
+    if [ -n "${RUN_DIR:-}" ] && [ -d "${RUN_DIR:-}" ]; then
+        wpa_decision "$RUN_DIR" "${1:-ASK}" "待人工；选项：${2:-—}"
+    fi
 }
 
 wpa_forbidden_note() {

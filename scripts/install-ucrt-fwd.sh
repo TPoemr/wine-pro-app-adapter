@@ -425,4 +425,12 @@ else
     echo "    $0 --prefix \"$prefix\""
 fi
 echo
+
+echo
+echo "== NEXT =="
+echo "下一步 : scripts/verify-app.sh --prefix \"$prefix\" --exe <exe> --run-dir <run-dir>"
+echo "该读   : references/patching.md §3 安全流程"
+echo "若失败 : 先看本次安装日志与 ucrtbase 备份；必要时用 snapshot-prefix.sh 回滚"
+echo "禁止   : 定制 prefix 上 wineboot -u / 未验证就叠加 fix-dll-case"
+
 exit 0

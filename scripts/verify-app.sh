@@ -557,7 +557,7 @@ PY
     if [ "$FIX_OK" -eq 1 ]; then
         wpa_next \
             "自动修复后仍有 skipped 项 → 按 references/acceptance.md 做人工项" \
-            "references/acceptance.md" \
+            "references/acceptance.md §人工项" \
             "-" \
             "把 skipped 当成 pass"
         exit 0
@@ -576,22 +576,22 @@ fi
 case "$VERDICT" in
     auto-pass)
         wpa_next \
-            "scripts/evolve.sh --run-dir \"$RUN_DIR\" --app \"<软件名>\" --status working" \
-            "references/evolution.md（一条命令沉淀，含失败）" \
+            "scripts/deliver.sh --run-dir \"$RUN_DIR\" --app \"<软件名>\" --prefix \"$PREFIX_ABS\" --exe \"<exe>\" --yes，然后 scripts/evolve.sh --status working" \
+            "references/acceptance.md §人工项、references/evolution.md §每次真实安装后的固定动作" \
             "-" \
             "把未经人工确认的视觉项写成已验证"
         exit 0 ;;
     partial)
         wpa_next \
-            "完成 references/acceptance.md 的人工项后，再跑 scripts/evolve.sh --run-dir \"$RUN_DIR\" --status <working|partial>" \
-            "references/acceptance.md（skipped 不等于通过）" \
+            "完成 references/acceptance.md 的人工项后，跑 scripts/deliver.sh ... --yes，再跑 scripts/evolve.sh --run-dir \"$RUN_DIR\" --status <working|partial>" \
+            "references/acceptance.md §自动项 / §人工项" \
             "人工项未确认 → status 用 partial，不要写 working" \
             "把 skipped 当成 pass"
         exit 3 ;;
     *)
         wpa_next \
             "加 --auto-fix（仅第 1 层，最多 3 轮）；或按 failed_layers 人工排查" \
-            "references/agent-protocol.md、$RUN_DIR/baseline.json" \
+            "references/agent-protocol.md §6 停止与升级给人、$RUN_DIR/baseline.json" \
             "修一层后重跑本脚本，不要一次改多层" \
             "只看界面出来就判成功"
         exit 1 ;;

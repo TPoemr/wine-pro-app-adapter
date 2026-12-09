@@ -214,4 +214,12 @@ else
     fi
 fi
 echo
+
+echo
+echo "== NEXT =="
+echo "下一步 : scripts/verify-app.sh --prefix \"$prefix\" --exe <exe> --run-dir <run-dir>"
+echo "该读   : references/acceptance.md §自动项"
+echo "若失败 : scripts/diag-dll-load.sh 重新统计 import_dll；确认不是缺 DLL 而是大小写"
+echo "禁止   : 不按日志批量改权限 / 重命名应用文件"
+
 exit 0

@@ -419,7 +419,7 @@ case "$VERDICT" in
 go)
     wpa_next \
         "scripts/plan.sh --run-dir \"$RUN_DIR\" --app \"${APP:-<软件名>}\" --prefix \"$PREFIX\"${INSTALLER:+ --installer \"$INSTALLER\"}" \
-        "references/preflight.md + scripts/match-case.py 点名的 references/cases/*.md" \
+        "references/preflight.md §3 报告解读 / §4 依赖→处置、scripts/match-case.py 点名的 references/cases/*.md" \
         "plan 退出码 3=资料不足 → 记进 decisions.md 后继续" \
         "跳过预检直接开装" ;;
 undetermined)

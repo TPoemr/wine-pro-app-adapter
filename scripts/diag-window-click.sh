@@ -427,4 +427,12 @@ echo " 下一步:"
 echo "   · 结论是「没落在按钮区」 -> 换小一圈的虚拟桌面重跑, 对比 f012/f120 次数"
 echo "   · 还原生效但界面卡死   -> diag-thread-stack.sh --process \"$exe_name\" --twice"
 echo "   · 程序根本起不来        -> wine-env-probe.sh / diag-dll-load.sh"
+
+echo
+echo "== NEXT =="
+echo "下一步 : scripts/patch.sh apply --id vdesk-size --prefix <P>（先 dry-run，再 --yes）"
+echo "该读   : references/diagnostics.md §13 窗口 / 三按钮 / 虚拟桌面诊断"
+echo "若失败 : 换小一圈的虚拟桌面重跑，对比 f012/f120 命中次数"
+echo "禁止   : 把虚拟桌面铺满屏幕 / 未验证就叠加其它补丁"
+
 exit 0

@@ -50,6 +50,7 @@ prefix 缺 `syswow64`（32 位探针退出码 3）、缺 `vulkaninfo`（GPU 项�
 | `apply.json` | `apply-plan.sh` | 每条动作的结果、fingerprint、备份路径 |
 | `patches.json` | `patch.sh` | 已应用补丁账本（run-dir 级） |
 | `baseline.json` | `verify-app.sh` | 自动冒烟数字与 verdict |
+| `deliver.json` | `deliver.sh` | 启动器/.desktop/图标/app_id 与交付状态 |
 | `fix-<n>.json` | `verify-app.sh --auto-fix` | 每轮修复前后对比 |
 | `evolve.json` | `evolve.sh` | case/eval/门禁结果 |
 | `decisions.md` | 人/agent | 每次人工决策（时间 + 问题 + 结论） |
@@ -58,12 +59,13 @@ prefix 缺 `syswow64`（32 位探针退出码 3）、缺 `vulkaninfo`（GPU 项�
 ## 4. 阶段与产物
 
 ```
-gate.json → plan.json → apply.json → baseline.json → evolve.json
+gate.json → plan.json → apply.json → baseline.json → deliver.json → evolve.json
 ```
 
 - 没有 `gate.json` 不允许做计划；`verdict=no-go` 不允许继续。
 - 没有 `plan.json` 不允许执行；apply 默认 dry-run。
 - `baseline.json` 不存在时不能宣布“装好了”。
+- `deliver.json` 不存在时不能宣布“交付了”（`--skip` 也会留 `status=skipped`）。
 - 失败/止损也要走到 `evolve.sh --status blocked|broken`，这是最值钱的记录。
 
 ## 5. NEXT / ASK 输出契约

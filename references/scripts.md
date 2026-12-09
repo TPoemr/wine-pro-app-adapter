@@ -8,6 +8,7 @@
 | `apply-plan.sh` | 执行计划（默认 dry-run、备份、幂等） | `--plan` `--prefix` `--apply --yes` `--only` `--skip` |
 | `patch.sh` | 补丁库：list/suggest/apply/undo/verify | `--id` `--prefix` `--gate` `--log` `--yes` |
 | `verify-app.sh` | 自动冒烟：启动+采样+判定 → `baseline.json` | `--prefix` `--exe` `--launcher` `--wine` `--app-id` `--auto-fix` |
+| `deliver.sh` | 交付：启动器 + .desktop + 图标 + deliver.json | `--run-dir` `--app` `--prefix` `--exe` `--app-id` `--icon` `--skip` `--yes` |
 | `evolve.sh` | 一键沉淀：case+索引+eval+门禁+版本建议 | `--run-dir` `--app` `--slug` `--status` `--bump` `--dry-run` |
 | `snapshot-prefix.sh` | rsync 硬链接快照 / 恢复 | `--prefix` `--name` `--list` `--restore` `--keep` |
 | `match-case.py` | 按信号给历史 case 打分 | `--facts` `--app` `--symptom` `--top` `--json` |

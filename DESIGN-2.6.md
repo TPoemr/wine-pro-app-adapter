@@ -2,7 +2,8 @@
 
 > 状态：**已在 2.6.0 实施（P1 覆盖 / P2 能用 / P3 进化）**，实现与验收见 `CHANGELOG.md`
 > 与 `references/agent-protocol.md`、`references/patching.md`。本文保留为设计基线；
-> 实施过程中按真实 Audition prefix 校准了 A2/A3 阈值（见 §3.4）。**仍不自动 commit / push**。
+> 实施过程中按真实 Audition prefix 校准了 A2/A3 阈值（见 §3.4）。2.6.1 增补 deliver 阶段、
+> decisions.md 自动落盘与精确 NEXT。**仍不自动 commit / push**。
 
 ## 0. 目标、非目标与硬约束
 

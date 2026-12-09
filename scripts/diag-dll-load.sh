@@ -337,4 +337,12 @@ echo "   · 缺 api-ms-win-*  -> install-ucrt-fwd.sh --prefix \"$prefix\""
 echo "   · 大小写不匹配      -> fix-dll-case.sh --prefix \"$prefix\" --apply"
 echo "   · 程序卡死不退出    -> diag-thread-stack.sh --process \"$exe_name\""
 echo "   · 按钮要点很多次    -> diag-window-click.sh --prefix \"$prefix\" --exe \"$exe_abs\""
+
+echo
+echo "== NEXT =="
+echo "下一步 : 缺 api-ms-win-* → install-ucrt-fwd.sh；大小写 → fix-dll-case.sh；然后 verify-app.sh"
+echo "该读   : references/diagnostics.md §6 OOM 诊断 / §7 DLL 加载日志判读"
+echo "若失败 : 按 PID 分组重统计（--winedebug '+loaddll,+pid'），排除多进程噪声"
+echo "禁止   : 只看总错误数就断定缺库 / 一次改多层"
+
 exit 0

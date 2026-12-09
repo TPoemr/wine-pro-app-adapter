@@ -66,6 +66,7 @@ python3 scripts/distill-check.py            # 退出码 1 = 有上升建议（�
 ## 评价指标
 
 - case 数量、`tested` 占比、过期 case 数量；
+- `metrics.py` 的首次成功率、平均 ASK、case 复用率、失败→定位耗时中位数、复发率；
 - `validate.sh` / `evals` 通过率；
 - 同类问题复发次数（用 eval 回归锁）；
 - 每个 case 的 environment 覆盖（AMD/NVIDIA、Wayland/X11、Wine 版本）。

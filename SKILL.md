@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.6.0"
+  version: "2.6.1"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -38,9 +38,9 @@ metadata:
 scripts/route.sh --app "<软件名>" --installer <安装包> --prefix <prefix路径>
 ```
 
-只读 + 建 run-dir，打印唯一 `== NEXT ==`：**gate → plan → apply → verify → evolve**。
+只读 + 建 run-dir，打印唯一 `== NEXT ==`：**gate → plan → apply → verify → deliver → evolve**。
 每步写 `run-dir/*.json`，下一步只认产物；三态/自主性见 `references/agent-protocol.md`。
-**禁止**跳过 `gate.json` 直接安装，或没跑 `verify-app.sh` 就宣布成功。
+禁止跳 `gate.json` 直接安装，或没跑 `verify-app.sh` 就宣布成功。
 
 ### 阶段 -1：先查案例库
 
@@ -161,28 +161,27 @@ systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=0 wine app.exe
 
 内存上限**必须先探测 systemd 可用性**，不能用应用退出码判断 —— OOM 时退出码也非 0，会被误判后无保护重跑。
 
-### 阶段 4：生成启动器
-
-为新软件生成完整启动器骨架（内含五层关卡的实现与注释）：
+### 阶段 4：交付（启动器 + .desktop + 图标）
 
 ```bash
-scripts/new-app-launcher.sh --name myapp --prefix ~/.wine-myapp \
-    --exe "Program Files/Vendor/app.exe" --vdesk 1792x1120 \
-    --mem-max 5G --out ~/.local/bin/myapp
+scripts/deliver.sh --run-dir <run-dir> --app "<名称>" --prefix <P> \
+    --exe "Program Files/Vendor/app.exe" --app-id my-app [--icon app.png] --yes
+#   默认 dry-run；生成启动器 + .desktop + 图标缓存，写 deliver.json；--skip 留痕放弃
 ```
+
 
 ### 阶段 5：验收（先自动，再人工）
 
 ```bash
 scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run-dir>   # 写 baseline.json
-#   自动项：import_dll=0 / 模块数≥80 / RSS / 进程 / 窗口 / app_id / 退出码
-#   0=auto-pass 1=auto-fail 3=partial（有 skipped≠通过）；--auto-fix 仅第 1 层、≤3 轮
+#   auto项: import_dll=0 / 模块数≥80 / RSS / 进程 / 窗口 / app_id / 退出码
+#   0=auto-pass 1=fail 3=partial（skipped≠通过）；--auto-fix 仅第 1 层、≤3 轮
 scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> --status <working|partial|broken|blocked>
 #   沉淀 case（含失败/止损）+ 索引 + eval + 门禁；绝不自动 commit/push
 ```
 
-自动项数字写进 `baseline.json`；人工项（核心功能/保存导出/三按钮/语言/任务栏）按
-`references/acceptance.md` 确认。**看不到界面时**只报日志可量化项，别假装看过（`vendor-adobe` §6.7）。
+人工项（核心功能/保存导出/三按钮/语言/任务栏）按 `references/acceptance.md` 确认；
+看不到界面时只报日志可量化项，别假装看过（`vendor-adobe` §6.7）。
 
 ## 脚本速查
 

@@ -249,4 +249,12 @@ echo
 echo "============================================================"
 echo " 快照已保存: $out"
 echo "============================================================"
+
+echo
+echo "== NEXT =="
+echo "下一步 : 自旋→diag-window-click.sh 或第 3 层；锁等待→看 diagnostics §3 死锁"
+echo "该读   : references/diagnostics.md §3 死锁诊断 / §5 线程快照法"
+echo "若失败 : 加 --twice 对比两次快照；仍无进展就交人"
+echo "禁止   : 用 kill -9 代替定位 / 在证据不足时改 prefix"
+
 exit 0

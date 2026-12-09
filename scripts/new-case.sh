@@ -47,3 +47,10 @@ echo "  1. 填 frontmatter（environment / installer / prefix / last_verified）
 echo "  2. 记录 症状 → 根因 → 修复 → 验证"
 echo "  3. python3 scripts/case-index.py --write"
 echo "  4. ./validate.sh && ./evals/run-evals.sh"
+
+echo
+echo "== NEXT =="
+echo "下一步 : python3 scripts/case-index.py --write && ./validate.sh && ./evals/run-evals.sh"
+echo "该读   : references/evolution.md §每次真实安装后的固定动作"
+echo "若失败 : 先补 frontmatter 的 environment/installer/prefix/signals/gotchas"
+echo "禁止   : 伪造 last_verified / 把 skipped 写成 pass / 自动 commit"

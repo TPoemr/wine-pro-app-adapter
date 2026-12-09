@@ -118,7 +118,7 @@ if [ "$CMD" = "list" ]; then
     python3 "$ENGINE" list "${E_ARGS[@]}"
     wpa_next \
         "scripts/patch.sh suggest --prefix \"${PREFIX:-<prefix>}\" --gate <gate.json> [--log <日志>]" \
-        "references/patching.md（分层 / 账本 / 回滚 / 副作用）" \
+        "references/patching.md §1 两个执行器 / §2 补丁分层 / §5 回滚矩阵" \
         "-" \
         "看到 L2 就直接 apply（必须先 --allow-shim 且理解它不保证能加载）"
     exit $?
@@ -132,7 +132,7 @@ if [ "$CMD" = "suggest" ]; then
     rc=$?
     wpa_next \
         "scripts/patch.sh apply --id <补丁id> --prefix \"${PREFIX:-<prefix>}\"（先看 dry-run，再加 --yes）" \
-        "references/patching.md" \
+        "references/patching.md §3 安全流程" \
         "建议与实测冲突时以实测为准：先 undo 再换方案" \
         "把建议当命令直接批量 --yes"
     exit "$rc"
@@ -159,7 +159,7 @@ if [ "$CMD" = "verify" ]; then
     rc=$?
     wpa_next \
         "验证 fail → scripts/patch.sh undo --id \"$ID\" --prefix \"$PREFIX_ABS\" --yes" \
-        "references/patching.md" \
+        "references/patching.md §3 安全流程" \
         "undetermined 不是通过：缺前置时先补前置再验" \
         "把 undetermined 当成 pass"
     exit "$rc"
@@ -172,7 +172,7 @@ if [ "$CMD" = "undo" ]; then
         python3 "$ENGINE" plan --id "$ID" "${E_ARGS[@]}"
         wpa_next \
             "确认后执行：scripts/patch.sh undo --id \"$ID\" --prefix \"$PREFIX_ABS\" --yes" \
-            "references/patching.md" \
+            "references/patching.md §3 安全流程" \
             "-" \
             "不看清单直接 --yes"
         exit 3
@@ -181,7 +181,7 @@ if [ "$CMD" = "undo" ]; then
     rc=$?
     wpa_next \
         "回滚后重跑验证：scripts/verify-app.sh --prefix \"$PREFIX_ABS\" --exe <主程序>" \
-        "references/patching.md" \
+        "references/patching.md §3 安全流程" \
         "回滚后仍异常 → 用 scripts/snapshot-prefix.sh --restore <快照> --yes 整体回退" \
         "回滚后立刻重装同一补丁（先查根因）"
     exit "$rc"
@@ -199,7 +199,7 @@ if [ "$YES" -ne 1 ]; then
     [ "$plan_rc" -ne 0 ] && rc="$plan_rc"
     wpa_next \
         "确认清单无误后执行：scripts/patch.sh apply --id \"$ID\" --prefix \"$PREFIX_ABS\" --yes" \
-        "references/patching.md（副作用与 undo 方式）" \
+        "references/patching.md §2 补丁分层 / §5 回滚矩阵" \
         "清单里有你不理解的项 → 先问人，不要盲签" \
         "跳过 dry-run 直接 --yes"
     exit "$rc"
@@ -268,7 +268,7 @@ fi
 if [ "$rc" -ne 0 ]; then
     wpa_next \
         "scripts/patch.sh undo --id \"$ID\" --prefix \"$PREFIX_ABS\" --yes（或用快照整体回退）" \
-        "references/patching.md" \
+        "references/patching.md §3 安全流程" \
         "undo 后仍异常 → 查 $PREFIX_ABS/.wine-patches/ledger.json 里记录的实际动作" \
         "失败后继续叠加下一个补丁"
     exit "$rc"
@@ -276,7 +276,7 @@ fi
 
 wpa_next \
     "一次只改一层：重跑 scripts/verify-app.sh --prefix \"$PREFIX_ABS\" --exe <主程序> 确认没引入新问题" \
-    "references/patching.md、references/acceptance.md" \
+    "references/patching.md §3 安全流程、references/acceptance.md §自动项" \
     "验证退步 → 立刻 undo，不要叠加第二个补丁" \
     "同一轮里连打多个补丁 / 不验证就继续"
 exit 0

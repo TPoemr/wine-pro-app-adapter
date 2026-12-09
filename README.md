@@ -45,10 +45,11 @@ scripts/gate.sh    --prefix <P> --installer <包> --run-dir <run>  # 三态闸�
 scripts/plan.sh    --run-dir <run> --app "<名称>" --installer <包> --prefix <P>
 scripts/apply-plan.sh --plan <run>/plan.json --prefix <P>          # 默认 dry-run
 scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run>     # 自动冒烟 → baseline.json
+scripts/deliver.sh --run-dir <run> --app "<名称>" --prefix <P> --exe <exe> --yes  # 启动器/.desktop/图标
 scripts/evolve.sh  --run-dir <run> --app "<名称>" --status <working|partial|broken|blocked>
 ```
 
-`gate → plan → apply → verify → evolve` 的产物（JSON）是唯一推进依据；三态判定
+`gate → plan → apply → verify → deliver → evolve` 的产物（JSON）是唯一推进依据；三态判定
 （pass / fail / undetermined）与自主性分级见 `references/agent-protocol.md`。
 `verify-app.sh` 只判可量化项，Wayland 下的窗口项是 `skipped`（不是 pass）；视觉/功能项仍要人确认。
 

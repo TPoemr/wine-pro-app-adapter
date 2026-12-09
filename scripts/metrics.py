@@ -108,6 +108,11 @@ def load_run(path, warnings):
 
     run["asks"] = count_decision_sections(path / "decisions.md", warnings)
 
+    route = run.get("route") or {}
+    slug = route.get("slug") if isinstance(route, dict) else None
+    m = RUN_NAME_RE.match(path.name)
+    run["slug"] = slug or (m.group("slug") if m else path.name)
+
     ts = parse_name_ts(path.name)
     if ts is not None:
         run["ts"], run["ts_source"] = ts, "dirname"
@@ -285,6 +290,8 @@ def compute(runs_dir, runs):
     evolve_num = 0
     asks_total = 0
     done = 0
+    durations = []
+    by_slug = {}
 
     for run in runs:
         route = run.get("route")
@@ -341,9 +348,37 @@ def compute(runs_dir, runs):
         if isinstance(run.get("asks"), int):
             asks_total += run["asks"]
 
+        # 失败→定位耗时：gate.checked_at → baseline.checked_at
+        if isinstance(run.get("gate"), dict) and isinstance(base, dict):
+            t0 = parse_iso(run["gate"].get("checked_at"))
+            t1 = parse_iso(base.get("checked_at"))
+            if t0 is not None and t1 is not None and t1 >= t0:
+                durations.append(t1 - t0)
+
+        by_slug.setdefault(run["slug"], []).append(run)
+
     total = len(runs)
     top_ids = sorted(patch_ids.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
     layer_rank = sorted(failed_layers.items(), key=lambda kv: (-kv[1], kv[0]))
+
+    # 复发率：同一 slug ≥2 次 run，且首个 run 之后的 run 仍出现 failed_layers
+    repeat_den = 0
+    repeat_num = 0
+    for slug, items in by_slug.items():
+        if len(items) < 2:
+            continue
+        repeat_den += 1
+        items = sorted(items, key=lambda r: (r["ts"] if r["ts"] is not None else float("-inf")))
+        later_fail = False
+        for r in items[1:]:
+            b = r.get("baseline")
+            if isinstance(b, dict) and b.get("failed_layers"):
+                later_fail = True
+        if later_fail:
+            repeat_num += 1
+
+    durations.sort()
+    median_s = durations[len(durations) // 2] if durations else None
 
     return {
         "schema": 1,
@@ -369,6 +404,9 @@ def compute(runs_dir, runs):
         "case_reuse_rate": ratio(reuse_num, runs_with_plan),
         "evolve": {"numerator": evolve_num, "denominator": total},
         "evolve_coverage": ratio(evolve_num, total),
+        "time_to_verify": {"samples": len(durations), "median_s": median_s},
+        "recurrence": {"numerator": repeat_num, "denominator": repeat_den,
+                       "rate": ratio(repeat_num, repeat_den)},
         "trend": build_trend(runs),
     }
 
@@ -434,6 +472,18 @@ def render_text(data):
     out.append(
         f"  evolve 覆盖率: {fmt_pct(data['evolve_coverage'])}"
         f"  ({ev['numerator']}/{ev['denominator']}，有 evolve.json 的 run / run 总数)"
+    )
+    ttv = data["time_to_verify"]
+    med = ttv["median_s"]
+    out.append(
+        "  失败→定位耗时: "
+        + (f"{med:.0f}s 中位数（{ttv['samples']} 个 run，gate.checked_at → baseline.checked_at）"
+           if med is not None else "（无数据）")
+    )
+    rc = data["recurrence"]
+    out.append(
+        f"  复发率       : {fmt_pct(rc['rate'])}"
+        f"  ({rc['numerator']}/{rc['denominator']}，同一 slug ≥2 次 run 中后续仍出现 failed_layers)"
     )
     out.append("")
 

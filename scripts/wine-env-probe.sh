@@ -563,4 +563,12 @@ say "   WINEPREFIX=\"$prefix\""
 say ""
 
 [ "${#blockers[@]}" -eq 0 ] || exit 1
+
+echo
+echo "== NEXT =="
+echo "下一步 : scripts/gate.sh --prefix \"${prefix:-<prefix>}\" --run-dir <run-dir>"
+echo "该读   : references/agent-protocol.md §1 三态判定"
+echo "若失败 : 按上面的阻断项逐条补前提；无法判定项列成待人工清单"
+echo "禁止   : 把 undetermined 写成 pass / 反复试错代替判定"
+
 exit 0

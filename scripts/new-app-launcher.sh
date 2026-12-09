@@ -680,4 +680,13 @@ echo "        fix-dll-case.sh --prefix \"$prefix\" --apply"
 echo "   6) 启动:  $out"
 echo
 echo " ★ 生成的启动器里有五层关卡的完整注释, 排障前先读一遍 ★"
+
+echo
+echo "== NEXT =="
+echo "下一步 : scripts/verify-app.sh --prefix \"$prefix\" --exe <exe> --run-dir <run-dir>"
+echo "该读   : references/acceptance.md §自动项 / §人工项"
+echo "若失败 : 先看启动器日志；app_id/图标问题见 references/vendor-adobe.md §6.7"
+echo "禁止   : 只看启动器退出 0 就宣布能用 / 在定制 prefix 上 wineboot -u"
+
 exit 0
+

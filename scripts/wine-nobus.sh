@@ -54,7 +54,15 @@ fi
 
 # ---- 强制关闭包装 (调试用) ----
 if [ "${WINE_NOBUS_DISABLE:-0}" = "1" ]; then
-    exec "$@"
+    if [ "${WINE_NOBUS_QUIET:-0}" != "1" ]; then
+    echo "== NEXT ==" >&2
+    echo "下一步 : scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run-dir>" >&2
+    echo "该读   : references/diagnostics.md §11 D-Bus 锁反转死锁" >&2
+    echo "若失败 : 检查 user namespaces；仍失败就交人，不要改系统 D-Bus" >&2
+    echo "禁止   : mask udisks2 / 改 ptrace_scope 作为默认流程" >&2
+fi
+
+exec "$@"
 fi
 
 # ---- 探测用户命名空间是否可用 ----

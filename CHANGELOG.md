@@ -3,6 +3,25 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.6.1] - 2026-12-09
+
+**主题：把 agent 协议落成可中断、可交接的状态机（决策落盘 / 交付阶段 / 精确 NEXT / 度量）。**
+
+### 新增
+
+- `scripts/deliver.sh`：交付层。生成启动器 + `.desktop`（Icon/StartupWMClass）+ 图标缓存，写 `deliver.json`；默认 dry-run，`--skip` 留 `status=skipped`；`baseline=auto-fail` 拒绝交付。
+- `route.sh` 增加 **deliver 阶段**：`gate → plan → apply → verify → deliver → evolve`；交付产物缺失不再直接跳到 evolve。
+- **决策落盘**：`wpa_ask` 自动把 ASK 写入 `run-dir/decisions.md`；`route.sh --resume <dir> --decide "选择 A，理由…"` 记录人工答复，metrics 可统计 ASK 次数。
+- **版本漂移检测扩展到三份已安装副本**：`~/.qoder-cn`、`~/.claude`、`~/.workbuddy` 任一版本不一致都会提示 `dev-sync.sh`。
+- `metrics.py` 新增：失败→定位耗时中位数（`gate.checked_at → baseline.checked_at`）与复发率（同一 slug ≥2 次 run 中后续仍出现 `failed_layers`）。
+
+### 改进
+
+- NEXT 的「该读」精确到章节（`patching.md §3`、`acceptance.md §自动项`、`diagnostics.md §6/§7` 等）。
+- 10 个旧脚本补上 `== NEXT ==` 块：`install-ucrt-fwd` / `fix-dll-case` / `probe-32bit` / `wine-env-probe` / `diag-*` / `new-app-launcher` / `new-case` / `wine-nobus`。
+- `verify-app.sh` 的下一步改为 `deliver.sh`，交付后再 `evolve.sh`。
+- `agent-protocol.md` / `scripts.md` / `SKILL.md` / `README.md` / `AGENTS.md` 同步 deliver 阶段与 decisions 契约；SKILL body 约 3976 tokens。
+
 ## [2.6.0] - 2026-12-09
 
 **主题：把“靠记忆装”换成“靠产物推进”，装完自动验证、失败有界修复、结果一键沉淀（含失败）。**

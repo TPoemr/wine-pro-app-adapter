@@ -67,7 +67,7 @@ if [ ! -f "$GATE" ]; then
     wpa_err "run-dir 里没有 gate.json：先跑闸门，再谈计划"
     wpa_next \
         "scripts/gate.sh --prefix \"$PREFIX\" --app \"$APP\"${INSTALLER:+ --installer \"$INSTALLER\"} --run-dir \"$RUN_DIR\"" \
-        "references/agent-protocol.md" \
+        "references/agent-protocol.md §3 run-dir 契约 / §4 阶段与产物" \
         "闸门退出码 1=no-go → scripts/evolve.sh --status blocked；3=需要人确认" \
         "跳过闸门直接规划（闸门是判定，计划是执行清单，顺序不能反）"
     exit 3
@@ -207,7 +207,7 @@ fi
 
 wpa_next \
     "scripts/apply-plan.sh --plan \"$PLAN\" --prefix \"$PREFIX\" --dry-run（先看清单，确认后再 --apply --yes）" \
-    "references/patching.md（补丁分层/账本/回滚）、$EVIDENCE" \
+    "references/patching.md §3 安全流程 / §5 回滚矩阵、$EVIDENCE" \
     "apply 退出码 3=需要人确认；1=某步失败 → 用 scripts/patch.sh undo 或快照回滚" \
     "不看 dry-run 就 --apply / 不备份就写 prefix / 一次改多层"
 exit 0

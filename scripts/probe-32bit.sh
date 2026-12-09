@@ -236,3 +236,10 @@ case "$result" in
         rm -f "$RUN_LOG"; exit 1
         ;;
 esac
+
+echo
+echo "== NEXT =="
+echo "下一步 : scripts/gate.sh --prefix \"${prefix:-<prefix>}\" --installer <包> --run-dir <run-dir>"
+echo "该读   : references/methodology.md §1.3（32 位实跑三态）"
+echo "若失败 : 退出码 3=无法判定（≠不可用）；补 syswow64 不是修复"
+echo "禁止   : 把退出码 3 当 no-go / 用文件清单代替实跑"

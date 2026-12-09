@@ -97,7 +97,7 @@ if [ "$DRY" -eq 1 ]; then
     fi
     wpa_next \
         "确认 diff 后重跑（去掉 --dry-run）：scripts/evolve.sh --run-dir \"$RUN_DIR\" --app \"$APP\" --slug \"$SLUG\" --status \"$STATUS\"" \
-        "references/evolution.md" \
+        "references/evolution.md §每次真实安装后的固定动作" \
         "-" \
         "dry-run 里看到密钥/绝对路径还继续"
     exit 0
@@ -186,7 +186,7 @@ fi
 wpa_ok "沉淀完成（待人工 review）"
 wpa_next \
     "人工复核 case 的「症状/根因/边界」段落，再决定是否 git commit" \
-    "references/evolution.md" \
+    "references/evolution.md §每次真实安装后的固定动作" \
     "-" \
     "自动 git commit / push（需用户明确授权）"
 exit 0

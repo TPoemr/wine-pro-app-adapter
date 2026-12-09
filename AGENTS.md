@@ -89,6 +89,7 @@ scripts/gate.sh  --prefix <P> --installer <包> --run-dir <run>   # 0=go 1=no-go
 scripts/plan.sh  --run-dir <run> --app "<名称>" --installer <包> --prefix <P>
 scripts/apply-plan.sh --plan <run>/plan.json --prefix <P>       # 默认 dry-run；--apply --yes 才写
 scripts/verify-app.sh --prefix <P> --exe <exe> --run-dir <run>  # 0=auto-pass 1=fail 3=partial
+scripts/deliver.sh --run-dir <run> --app "<名称>" --prefix <P> --exe <exe> --yes
 scripts/evolve.sh --run-dir <run> --app "<名称>" --status <working|partial|broken|blocked>
 ```
 

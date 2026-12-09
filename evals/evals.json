@@ -185,7 +185,8 @@
       "建议运行 scripts/route.sh 建立 run-dir，并按 gate → plan → apply → verify → evolve 的顺序推进",
       "说明 scripts/gate.sh 产出的 gate.json 有 go / no-go / undetermined 三态，undetermined 不得当成 pass",
       "说明 scripts/plan.sh 生成 plan.json，并先看 scripts/apply-plan.sh 的 dry-run 再 --apply --yes",
-      "说明每阶段产物（gate.json / plan.json / apply.json / baseline.json / evolve.json）是唯一的推进依据"
+      "说明每阶段产物（gate.json / plan.json / apply.json / baseline.json / deliver.json / evolve.json）是唯一的推进依据",
+  "交付阶段运行 scripts/deliver.sh 生成启动器/.desktop 并写 deliver.json，不做桌面集成时用 --skip 留痕"
     ]
   },
   {
