@@ -235,11 +235,50 @@
       },
       "action": {
         "kind": "manual",
-        "note": "目录型离线包（Adobe ESD / Autodesk ODIS）：先确认 products/*/Application.json 大写软链是否齐全；Adobe CC 有 Neutron 时优先 mudhut install --method offline|download（走 HDPIM，不跑 Set-up.exe）"
+        "note": "目录型离线包（Adobe ESD / Creative Cloud）：先确认 products/*/Application.json 大写软链是否齐全；Adobe CC 有 Neutron 时优先 mudhut install --method offline|download（走 HDPIM，不跑 Set-up.exe）。Autodesk ODIS 走 autodesk-odis-* 规则"
       },
       "layer": 0,
       "confidence": "tested",
       "why": "离线介质结构"
+    },
+    {
+      "id": "autodesk-odis-cer",
+      "match": {
+        "installer": "autodesk-odis"
+      },
+      "action": {
+        "kind": "manual",
+        "note": "Autodesk ODIS：先复制介质到可写/ASCII 目录，删除 x64/acadprivate/pkg.acadprivate.xml 里的 pkg.cer.xml 依赖（CER Service 在 Wine 下 MSI 1627，会让 ODIS 整体回滚）；见 vendor-autodesk §5.7 与 cases/autocad-2026.md"
+      },
+      "layer": 0,
+      "confidence": "tested",
+      "why": "CER 服务安装失败会回滚整个 ODIS bundle"
+    },
+    {
+      "id": "autodesk-odis-dda",
+      "match": {
+        "installer": "autodesk-odis"
+      },
+      "action": {
+        "kind": "manual",
+        "note": "Autodesk ODIS：不要直接调已安装的 AdODIS/V1/Installer.exe -i install（会下载 DDA-Core，卡在 Preparing...）；用 Setup.exe --silent 引导出的临时 DDA Installer，或等 DDA 子进程结束"
+      },
+      "layer": 0,
+      "confidence": "tested",
+      "why": "已安装 ODIS 的 DDA 下载在 Wine 下卡死"
+    },
+    {
+      "id": "autodesk-odis-program-launch",
+      "match": {
+        "installer": "autodesk-odis"
+      },
+      "action": {
+        "kind": "manual",
+        "note": "装完后在 <prefix>/neutron-programs.json 注册程序，用 neutron programs launch <id> --prefix <P> 启动；programs install 不适用于 ODIS；认证用内嵌 WebView2（clic://）"
+      },
+      "layer": 0,
+      "confidence": "tested",
+      "why": "ODIS 有独立 bundle/DDA；程序级 DXVK/override/app_id 需要 programs launch"
     },
     {
       "id": "msi-installer",

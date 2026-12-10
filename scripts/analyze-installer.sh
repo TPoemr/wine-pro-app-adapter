@@ -109,7 +109,7 @@ printf '════════════════════════
 # ---------------------------------------------------------------- 1. 识别类型
 # 判据优先级：目录型离线包 > magic > 扩展名 > 内容特征
 TYPE="unknown"; TYPE_DESC=""; EXTRACTOR=""
-ODIS=0; ODIS_PRODUCT=""; ODIS_BUILD=""; ODIS_CER=0; ODIS_DDA=0
+ODIS=0; ODIS_PRODUCT=""; ODIS_BUILD=""; ODIS_CER=0; ODIS_DDA=0; ODIS_DIR=""
 MAGIC="$(file -b "$FILE_ABS" 2>/dev/null || echo '')"
 
 # ★ 目录型离线包（Adobe ESD / Creative Cloud 离线介质、Autodesk ODIS 等）★
@@ -133,22 +133,6 @@ if [ -d "$FILE_ABS" ]; then
         done
     fi
     OFFLINE_APPS="$_apps"
-    # Autodesk ODIS：setup.xml + Setup.exe/ODIS/，与 Adobe products/ 结构不同
-    if [ -f "$FILE_ABS/setup.xml" ] && { [ -f "$FILE_ABS/Setup.exe" ] || [ -d "$FILE_ABS/ODIS" ]; }; then
-        TYPE="autodesk-odis"; TYPE_DESC="Autodesk ODIS 离线安装包"; EXTRACTOR=""
-        ODIS=1
-        ODIS_PRODUCT="$(sed -n 's:.*<DisplayName>\(.*\)</DisplayName>.*:\1:p' "$FILE_ABS/setup.xml" 2>/dev/null | head -1)"
-        ODIS_BUILD="$(sed -n 's:.*<BuildNumber>\(.*\)</BuildNumber>.*:\1:p' "$FILE_ABS/setup.xml" 2>/dev/null | head -1)"
-        [ -n "$ODIS_PRODUCT" ] && OFFLINE_APPS="$ODIS_PRODUCT"
-        if [ -f "$FILE_ABS/x64/acadprivate/pkg.acadprivate.xml" ] \
-           && grep -q 'pkg.cer.xml' "$FILE_ABS/x64/acadprivate/pkg.acadprivate.xml" 2>/dev/null; then
-            ODIS_CER=1
-        fi
-        if [ -f "$FILE_ABS/ODIS/AdODIS-installer.exe" ] \
-           || [ -f "$FILE_ABS/ODIS/DownloadManager.exe" ]; then
-            ODIS_DDA=1
-        fi
-    fi
 fi
 
 case "$MAGIC" in
@@ -169,6 +153,31 @@ if [ "$TYPE" = "unknown" ]; then
         iso) TYPE="iso"; TYPE_DESC="光盘镜像"; EXTRACTOR="7z" ;;
         exe) TYPE="pe";  TYPE_DESC="Windows 可执行文件"; EXTRACTOR="7z" ;;
     esac
+fi
+
+# Autodesk ODIS：setup.xml + Setup.exe/ODIS/，与 Adobe products/ 结构不同。
+# 既支持直接传 Setup 目录，也支持只传 Setup.exe（向父目录找 bundle）。
+if [ -d "$FILE_ABS" ]; then
+    ODIS_DIR="$FILE_ABS"
+elif [ -f "$FILE_ABS" ] && [ "$(basename "$FILE_ABS")" = "Setup.exe" ]; then
+    ODIS_DIR="$(dirname "$FILE_ABS")"
+fi
+if [ -n "$ODIS_DIR" ] && [ -f "$ODIS_DIR/setup.xml" ] \
+   && { [ -f "$ODIS_DIR/Setup.exe" ] || [ -d "$ODIS_DIR/ODIS" ]; }; then
+    TYPE="autodesk-odis"; TYPE_DESC="Autodesk ODIS 离线安装包"; EXTRACTOR=""
+    ODIS=1
+    ODIS_PRODUCT="$(sed -n 's:.*<DisplayName>\(.*\)</DisplayName>.*:\1:p' "$ODIS_DIR/setup.xml" 2>/dev/null | head -1)"
+    ODIS_BUILD="$(sed -n 's:.*<BuildNumber>\(.*\)</BuildNumber>.*:\1:p' "$ODIS_DIR/setup.xml" 2>/dev/null | head -1)"
+    SIZE="$(du -sh "$ODIS_DIR" 2>/dev/null | cut -f1)"
+    [ -n "$ODIS_PRODUCT" ] && OFFLINE_APPS="$ODIS_PRODUCT"
+    if [ -f "$ODIS_DIR/x64/acadprivate/pkg.acadprivate.xml" ] \
+       && grep -q 'pkg.cer.xml' "$ODIS_DIR/x64/acadprivate/pkg.acadprivate.xml" 2>/dev/null; then
+        ODIS_CER=1
+    fi
+    if [ -f "$ODIS_DIR/ODIS/AdODIS-installer.exe" ] \
+       || [ -f "$ODIS_DIR/ODIS/DownloadManager.exe" ]; then
+        ODIS_DDA=1
+    fi
 fi
 
 printf '  类型      : %s (%s)\n' "$TYPE_DESC" "$TYPE"
@@ -272,9 +281,9 @@ printf '\n  → 解包中'
 if [ "$TYPE" = "offline-dir" ] || [ "$TYPE" = "autodesk-odis" ]; then
     # 目录型离线包不需要解包：payload 本来就是目录里的文件
     printf ' … 跳过（目录型包无需解包）\n'
-    # ★ 目录型包的 payload 就在包里：把 EXTRACT 指向包本身，后面的主程序发现与导入表
-    #   分析才能复用同一套逻辑。注意 cleanup 只删 $TMP，不会碰用户的安装包目录。
-    EXTRACT="$FILE_ABS"
+    # ★ 目录型/ODIS 包的 payload 就在包里：把 EXTRACT 指向包目录，后面的主程序
+    #   发现与导入表分析才能复用同一套逻辑。注意 cleanup 只删 $TMP，不会碰用户介质。
+    EXTRACT="${ODIS_DIR:-$FILE_ABS}"
     EXTRACTED=1
 elif try_extract "$EXTRACTOR"; then
     EXTRACTED=1
@@ -471,7 +480,7 @@ if [ "$ODIS" -eq 1 ]; then
 fi
 
 # 架构风险
-if [ "$ARCH" = "32 位 (PE32)" ]; then
+if [ "$ARCH" = "32 位 (PE32)" ] && [ "$ODIS" -eq 0 ]; then
     add_risk "中" "第 1 层：架构" \
         "主程序是 32 位" \
         "用 win32 prefix 更稳；win64 prefix 下靠 WoW64，偶发访问违例"

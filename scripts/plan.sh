@@ -85,9 +85,13 @@ if [ "$GATE_VERDICT" = "no-go" ]; then
 fi
 
 CUSTOM=0
-[ "$(wpa_json_get "$GATE" wine.custom 2>/dev/null || echo false)" = "true" ] && CUSTOM=1
+if wpa_json_bool "$GATE" wine.custom || wpa_json_bool "$GATE" neutron.runtime_wine; then
+    CUSTOM=1
+fi
 NEUTRON=0
-wpa_is_neutron_prefix "$PREFIX" && NEUTRON=1
+if wpa_json_bool "$GATE" neutron.prefix || wpa_is_neutron_prefix "$PREFIX"; then
+    NEUTRON=1
+fi
 PREFIX_FS="$(wpa_json_get "$GATE" prefix_state.fs 2>/dev/null || true)"
 SESSION="$(wpa_json_get "$GATE" session 2>/dev/null || true)"
 WINE_VER="$(wpa_json_get "$GATE" wine.version 2>/dev/null || true)"
@@ -204,6 +208,27 @@ if [ "$BLOCKERS" != "[]" ]; then
         "先查网络许可：很多厂商的软许可在 Wine 下反而能用" \
         "用破解/绕过授权的手段继续"
     exit 3
+fi
+
+read -r PLAN_RUNNABLE PLAN_MANUAL < <(python3 - "$PLAN" <<'PY' 2>/dev/null || echo "0 0"
+import json, sys
+steps = json.load(open(sys.argv[1], encoding="utf-8")).get("steps") or []
+status = [s.get("status") for s in steps]
+print(status.count("pending"), status.count("manual"))
+PY
+)
+
+if [ "${PLAN_RUNNABLE:-0}" -eq 0 ] && [ "${PLAN_MANUAL:-0}" -gt 0 ]; then
+    wpa_next \
+        "按 plan.json 的 manual 步骤逐条执行（ODIS/CER/DDA 这类安装器动作不会被 apply-plan 自动做）；完成后跑 verify-app.sh" \
+        "$EVIDENCE、$PLAN 的 manual 项，以及命中 case（如 references/cases/autocad-2026.md）" \
+        "手工项失败 → 按 case/厂商文档止损并记录，不要把它改成 pending 硬自动跑" \
+        "把 manual 当 pending 自动执行 / 跳过厂商安装器流程"
+    exit 0
+fi
+
+if [ "${PLAN_RUNNABLE:-0}" -eq 0 ] && [ "${PLAN_MANUAL:-0}" -eq 0 ]; then
+    wpa_warn "计划没有可执行/人工步骤（可能已装好，或只有已跳过项）；先跑 verify-app.sh，不要重复安装"
 fi
 
 wpa_next \

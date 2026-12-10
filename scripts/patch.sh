@@ -89,7 +89,7 @@ for s in ${SYMPTOMS[@]+"${SYMPTOMS[@]}"}; do E_ARGS+=(--symptom "$s"); done
 # 定制 Wine / Neutron prefix 会改变冲突判定（它们的 natives 账本不能被手工覆盖）
 if [ -n "$PREFIX" ] && wpa_is_neutron_prefix "$PREFIX"; then
     E_ARGS+=(--custom-wine)
-elif [ -n "$GATE" ] && [ -f "$GATE" ] && [ "$(wpa_json_get "$GATE" wine.custom 2>/dev/null || echo false)" = "true" ]; then
+elif [ -n "$GATE" ] && [ -f "$GATE" ] && wpa_json_bool "$GATE" wine.custom; then
     E_ARGS+=(--custom-wine)
 fi
 

@@ -3,6 +3,17 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.10.1] - 2026-12-11
+
+### 修正
+
+- 新增 `wpa_json_bool`：`plan.sh` / `patch.sh` 之前只比较 `"true"`，而 `wpa_json_get` 对布尔返回 `True`，
+  导致 gate 已写 `wine.custom=true` 仍被当成标准 Wine；现在统一走布尔助手。
+- `analyze-installer.sh`：只传 `Setup.exe` 时也会向父目录识别 Autodesk ODIS bundle（setup.xml/ODIS/x64），
+  不再因为入口是单文件而漏掉 CER/DDA。
+- `plan-rules.json` 新增三条 `autodesk-odis-*` 人工步骤（CER 跳过、DDA 下载、程序注册/启动）。
+- `plan.sh`：没有可执行步骤但有 manual 项时，NEXT 指向手工清单，而不是空的 `apply-plan`。
+
 ## [2.10.0] - 2026-12-11
 
 **主题：AutoCAD 2026 实战的 P0 修正——运行时归属、ODIS 预检、app_id 与人工证据。**

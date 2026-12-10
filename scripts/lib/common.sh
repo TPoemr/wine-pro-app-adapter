@@ -85,6 +85,15 @@ PY
 }
 
 # 从 stdin 读 JSON，校验后原子写入 $1
+wpa_json_bool() {
+    local f="$1" k="$2" v
+    v="$(wpa_json_get "$f" "$k" 2>/dev/null)" || return 1
+    case "$v" in
+        true|True|1) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 wpa_json_write() {
     local f="$1" tmp
     tmp="$(mktemp "${f}.XXXXXX" 2>/dev/null)" || return 1
