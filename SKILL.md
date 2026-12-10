@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240; pin with `neutron runtime list`, beta channel moves fast; Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.10.2"
+  version: "2.10.3"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---

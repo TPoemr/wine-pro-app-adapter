@@ -3,6 +3,15 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.10.3] - 2026-12-11
+
+### 新增
+
+- `cases/autocad-2026.md` / `vendor-autodesk.md`：记录原生 Save As 对话框的 Wayland 自旋
+  （主线程 R、vol 千万级、`surface has no xdg role yet`），以及 `FILEDIA=0` +
+  `QSAVE`/`SAVEAS` 的可用绕过；虚拟桌面实测黑屏，不推荐。
+- 记录强制结束前的备份点：`Drawing1.dwg` / `.bak` / `%TEMP%/*.sv$`。
+
 ## [2.10.2] - 2026-12-11
 
 ### 修正

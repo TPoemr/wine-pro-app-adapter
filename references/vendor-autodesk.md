@@ -376,6 +376,9 @@ ln msvcp140.dll    MSVCP140.dll
   `AdskLicensingService.log` 读）。本地页面能打开，但登录按钮走 `clic://`，
   Linux 浏览器没有 handler；必须在 AutoCAD 内嵌 WebView2 里登录。
 - **GPU**：DXVK/DirectComposition 选中 NVIDIA 独显；空闲约 363 MiB 显存。
+- **Save As 对话框**：原生文件对话框会触发 Wayland surface 角色自旋（主线程 R、vol 千万级，
+  日志 `surface has no xdg role yet`）；用 `FILEDIA=0` + `QSAVE`/`SAVEAS` 命令行保存。
+  本环境虚拟桌面启动后黑屏/无 Ribbon，不要用 vdesk 绕。
 - `--disable-gpu` 会让 WebView2 起始页黑屏，不要用。
 
 完整命令、内存数字与排障见 `references/cases/autocad-2026.md`。

@@ -22,6 +22,7 @@ gotchas:
   - dda-download-stall
   - webview2-memory
   - clic-auth
+  - saveas-wayland-spin
   - neutron-program-launch
 ---
 
@@ -106,6 +107,12 @@ neutron programs launch --prefix "$PREFIX" --log "AutoCAD 2026" "$HOME/Documents
 - 起始页 WebView2 重；优先带 `.dwg` 启动。
 - `--disable-gpu` 会让 WebView2 起始页黑屏，不要用。
 - 6G 硬上限会杀 CAD；8G 可活但起始页在 7.4G 时已卡；建议带图 + 保证 3–4G 可用内存。
+- **原生“另存为”对话框会自旋**（2026-12-11 实测）：主线程 `state=R`、
+  `voluntary_ctxt_switches` 到 1400 万，日志反复出现
+  `wayland_window_surface_flush ... surface has no xdg role yet`。
+  绕过：`FILEDIA 0` 后用 `QSAVE` / `SAVEAS` 命令行保存；实测脚本成功生成新文件。
+  **虚拟桌面不可用**：本环境下 `wine explorer /desktop` 启动后窗口黑屏/无 Ribbon，不推荐。
+  强制结束前先备份 `Drawing1.dwg` / `.bak` / `%TEMP%/*.sv$`。
 - 手工 `wineboot -u` 禁止；`neutron prefix provision` 内部的 wineboot 是受支持路径。
 - 产品专属 workaround 不要套到 2025 或其它 Autodesk 产品。
 
