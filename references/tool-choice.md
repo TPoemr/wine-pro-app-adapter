@@ -26,13 +26,32 @@ Neutron 不只是一个 Wine 运行时：`neutron` 本身管理 prefix、程序�
 | 新建 prefix | `neutron prefix create <path>`（beta.47+） | 非 Adobe 程序也走它；仍要一应用一 prefix、ext4 |
 | 让已有 prefix 可用 | `neutron prefix provision <path>` | 装 VC++/UCRT/字体/DXVK/NVIDIA；别再叠加手工脚本 |
 | 体检/查看 | `neutron doctor --prefix <P>`、`prefix info`、`apps`、`display` | `--json` 可接进脚本；doctor 结果可写进验收 baseline |
-| 装其它 Windows 程序 | `neutron programs install <安装包>`、`list`、`launch`、`dotnet` | 官方已支持 AutoCAD 2027 等非 Adobe 程序 |
+| 装其它 Windows 程序 | `neutron programs install <安装包>`（普通 exe/msi）、`list`、`launch`、`dotnet` | `install` 只负责跑安装器并扫描 Start 菜单；ODIS 这类自带 bundle 的安装器不适用，见下节 |
 | 装插件 | `neutron plugins install <file>...`、`list`、`folder` | `.aex/.prm/.zxp/.ccx/.vst3`、脚本、厂商安装器 |
 | 运行时版本 | `neutron runtime list`、`install --version <v>`、`prune` | 验收前钉住版本；`prune` 只删无引用的运行时 |
 | 干净收尾/提报告 | `neutron teardown [--app <id>]`、`neutron report` | 备份/换运行时前先 teardown；`report` 已脱敏，适合贴 issue/case |
 
 ★ **beta 通道移动很快**：测试构建期间 `neutron update` 可能把你降级回上一个正式版（例如 beta.49 时上游明确要求先别 update）。升级前用 `neutron runtime list` 确认当前版本；要固定就 `neutron runtime install --version <v>`。
 ★ **X11 仍是 Experimental**：官方正式支持 Wayland；beta.46/47 起在持续修 X11 窗口。本 skill 的实测结论只在 Wayland 成立，X11 需自行重跑验收。
+
+### ODIS / 自带 bundle 的安装器（AutoCAD 2026）
+
+**`neutron programs install` 不是 AutoCAD ODIS 的正确入口。** 它做的是“跑安装器 → 扫 Start 菜单 → 记录程序”，
+而 ODIS 有自己的 bundle/DDA，CER 1627 还会触发整体回滚。正确顺序：
+
+1. 按 `vendor-autodesk` §5.7 走 ODIS 安装（跳过 CER、处理 DDA）。
+2. 在 `<prefix>/neutron-programs.json` 手工注册程序（id/exe/name/shortcut）。
+3. 用 `neutron programs launch <id> --prefix <P>` 启动；它会带程序级 DXVK/override/app_id。
+
+`neutron prefix create` 只存在于 beta.47+。beta.45 及更早的部署用：
+
+```bash
+WINEPREFIX=<P> WINEARCH=win64 <runtime>/bin/wine wineboot -i
+neutron prefix provision <P>
+```
+
+★ **认证页不能只靠宿主浏览器**：2026 的登录按钮走 `clic://`，Linux 浏览器没有 handler；
+宿主浏览器只能“看页面”，完成认证必须在 AutoCAD 内嵌 WebView2。
 
 ### 上游跟进（2.8）
 
@@ -60,7 +79,7 @@ Neutron 的事实（命令、安装方法、运行时版本、X11 状态）有�
 
 | 软件族 | 默认运行方式 | 先看 |
 |---|---|---|
-| AutoCAD / Revit / 3ds Max | 独立 prefix + 系统 Wine/Staging；虚拟桌面 | `vendor-autodesk`、`cases/autocad-2025.md` |
+| AutoCAD / Revit / 3ds Max | 独立 prefix；Neutron 可注册为程序；虚拟桌面按运行时实测 | `vendor-autodesk`、`cases/autocad-2025.md`、`cases/autocad-2026.md` |
 | Adobe CC（PS/Au/Pr/AE） | Neutron/mudhut（有则用）；否则 Bottles/winetricks + patched Wine | `vendor-adobe`、`cases/audition-2025.md` |
 | CATIA | 系统 Wine/Staging；注意句柄上限 | `vendor-dassault` |
 | Origin | Neutron/系统 Wine；UCRT + 虚拟桌面 + `wine-nobus` | `vendor-originlab`、`cases/origin-2025b.md` |

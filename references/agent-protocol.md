@@ -99,6 +99,9 @@ gate.json → plan.json → apply.json → baseline.json → deliver.json → ev
 - 计划含 `blocker`（加密狗/内核驱动/反作弊）。
 - `--auto-fix` 3 轮无改善（退出码 4）。
 - 同一动作连续两次失败，且日志没有新信息。
+- `verify-app.sh` 自动项明显误判（如采样窗口套错、app_id 取自错误名称）时，人可提供
+  `--manual-evidence <文件> --accept-auto-fail`。这只把 `auto-fail` 降为 `partial`、
+  保留 `failed_layers`；`evolve` 只能按 `partial` 沉淀，**不能**写成 `working`。
 
 报告格式：现象 → 证据（文件:行/日志片段）→ 已尝试 → 判定（三态）→ 需要人做什么。
 **绝不**把 `undetermined` 写成 pass，也绝不声称看过界面。

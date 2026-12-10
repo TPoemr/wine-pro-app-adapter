@@ -190,6 +190,7 @@ wine-pro-app-adapter/
 │       ├── _template.md
 │       ├── audition-2025.md
 │       ├── autocad-2025.md
+│       ├── autocad-2026.md
 │       └── origin-2025b.md
 └── scripts/
     ├── analyze-installer.sh        # 安装前预检

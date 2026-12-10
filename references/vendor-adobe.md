@@ -194,6 +194,10 @@ xdg-open "https://accounts.adobe.com/..."
 
 这一条与 Autodesk 的登录白框绕法完全同源：这是 **Wine MSHTML / Gecko 对 IE 版本探测的通病**——安装器/应用内嵌网页控件探测到 IE 版本过低就拒绝渲染（白框）或拒绝继续。通用绕法有两条：给 `mshtml` 设合适 override（如 `mshtml=b` 走 Gecko builtin），或用 winetricks 的 IE 伪装类 verb。Autodesk 侧的具体补丁与实测细节见本 skill 的 `vendor-autodesk.md`。
 
+★ **“外部浏览器”不是通用解**：如果登录按钮调自定义协议（如 Autodesk 2026 的 `clic://`），
+Linux 浏览器没有 handler，点取消就断；这类必须用应用内嵌 WebView2 完成认证。
+2026 的实测与边界见 `vendor-autodesk.md` §5.7。
+
 ### 3.4 图形与运行库
 
 ```bash

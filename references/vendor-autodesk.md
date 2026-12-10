@@ -245,6 +245,9 @@ wine explorer /desktop=AutoCAD2025,1600x1000 acad.exe
 
 这与 AppDB 2004 条目"虚拟桌面解决界面 / 性能问题"一脉相承（见 §3.3）——**虚拟桌面在 AutoCAD 上是跨版本的通用解药**。
 
+★ **2026 例外**：AutoCAD 2026 + Neutron 11.10-240 + Wayland 实测**直接启动已有完整三按钮**，
+不需要 vdesk；2025/旧定制 Wine 仍需。先看实际窗口，再决定是否套 vdesk，不要无条件套用。
+
 ### 5.2 虚拟桌面尺寸不要铺满屏幕
 
 **现象**：虚拟桌面设为 `1920x1200`（在 2560x1600 屏幕上），右边缘正好贴屏幕边，鼠标落到 Wine 坐标 `x=1919` 时，命中测试把按钮判成**标题栏**，日志里出现：
@@ -355,6 +358,27 @@ ln msvcp140.dll    MSVCP140.dll
 用硬链接而不是复制的原因：**不占空间，且不会出现大小写两份内容不一致**。
 
 ---
+
+### 5.7 AutoCAD 2026：ODIS / CER / DDA / WebView2
+
+【本项目实测】2026（ODIS 25.1.60.0，简体中文）在 Neutron 11.10-240 上装成并可开图。
+与 2025 相比，安装器的坑更集中：
+
+- **CER Service 1627**：`x64/acadprivate/pkg.acadprivate.xml` 引用 `x64/CER/pkg.cer.xml`；
+  CER 服务在 Wine 下安装失败（MSI 1627），ODIS 会**整体回滚**。复制介质到可写目录，
+  删掉 `pkg.cer.xml` 依赖后再装。
+- **DDA 下载卡死**：直接调用已安装的 `AdODIS/V1/Installer.exe -i install` 会去下载
+  DDA-Core，`DownloadManager` 停在 `Preparing...`。用 `Setup.exe` 引导出的临时 DDA
+  Installer，或让 Setup 的 DDA 子进程跑完；不要直接调已安装的 Installer。
+- **WebView2 内存**：起始页 + 许可代理的 WebView2 一组可达约 5.6G RSS，AutoCAD 本体约 1.5G。
+  6G cgroup 硬上限会被 OOM；8G 可活但起始页在 7.4G 时已卡。优先带 `.dwg` 启动。
+- **认证不能走宿主浏览器**：许可服务 HTTP 在 `127.0.0.1:37757`（动态，从
+  `AdskLicensingService.log` 读）。本地页面能打开，但登录按钮走 `clic://`，
+  Linux 浏览器没有 handler；必须在 AutoCAD 内嵌 WebView2 里登录。
+- **GPU**：DXVK/DirectComposition 选中 NVIDIA 独显；空闲约 363 MiB 显存。
+- `--disable-gpu` 会让 WebView2 起始页黑屏，不要用。
+
+完整命令、内存数字与排障见 `references/cases/autocad-2026.md`。
 
 ## 6. 资料来源
 

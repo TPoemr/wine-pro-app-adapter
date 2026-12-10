@@ -109,6 +109,7 @@ printf '════════════════════════
 # ---------------------------------------------------------------- 1. 识别类型
 # 判据优先级：目录型离线包 > magic > 扩展名 > 内容特征
 TYPE="unknown"; TYPE_DESC=""; EXTRACTOR=""
+ODIS=0; ODIS_PRODUCT=""; ODIS_BUILD=""; ODIS_CER=0; ODIS_DDA=0
 MAGIC="$(file -b "$FILE_ABS" 2>/dev/null || echo '')"
 
 # ★ 目录型离线包（Adobe ESD / Creative Cloud 离线介质、Autodesk ODIS 等）★
@@ -132,6 +133,22 @@ if [ -d "$FILE_ABS" ]; then
         done
     fi
     OFFLINE_APPS="$_apps"
+    # Autodesk ODIS：setup.xml + Setup.exe/ODIS/，与 Adobe products/ 结构不同
+    if [ -f "$FILE_ABS/setup.xml" ] && { [ -f "$FILE_ABS/Setup.exe" ] || [ -d "$FILE_ABS/ODIS" ]; }; then
+        TYPE="autodesk-odis"; TYPE_DESC="Autodesk ODIS 离线安装包"; EXTRACTOR=""
+        ODIS=1
+        ODIS_PRODUCT="$(sed -n 's:.*<DisplayName>\(.*\)</DisplayName>.*:\1:p' "$FILE_ABS/setup.xml" 2>/dev/null | head -1)"
+        ODIS_BUILD="$(sed -n 's:.*<BuildNumber>\(.*\)</BuildNumber>.*:\1:p' "$FILE_ABS/setup.xml" 2>/dev/null | head -1)"
+        [ -n "$ODIS_PRODUCT" ] && OFFLINE_APPS="$ODIS_PRODUCT"
+        if [ -f "$FILE_ABS/x64/acadprivate/pkg.acadprivate.xml" ] \
+           && grep -q 'pkg.cer.xml' "$FILE_ABS/x64/acadprivate/pkg.acadprivate.xml" 2>/dev/null; then
+            ODIS_CER=1
+        fi
+        if [ -f "$FILE_ABS/ODIS/AdODIS-installer.exe" ] \
+           || [ -f "$FILE_ABS/ODIS/DownloadManager.exe" ]; then
+            ODIS_DDA=1
+        fi
+    fi
 fi
 
 case "$MAGIC" in
@@ -159,8 +176,25 @@ printf '  大小      : %s\n' "$SIZE"
 printf '  sha256[:16]: %s\n' "$SHA"
 printf '  magic     : %s\n' "${MAGIC:0:80}"
 
-# 目录型离线包：打印产品清单 + 两条高价值警告
-if [ "$TYPE" = "offline-dir" ]; then
+# 目录型离线包：打印产品清单 + 高价值警告
+if [ "$TYPE" = "autodesk-odis" ]; then
+    printf '  Autodesk  : %s\n' "${ODIS_PRODUCT:-（未解析到 DisplayName）}"
+    printf '  Build     : %s\n' "${ODIS_BUILD:-（未解析到 BuildNumber）}"
+    printf '  CER 依赖  : %s\n' "$([ "$ODIS_CER" -eq 1 ] && echo '有（pkg.cer.xml）' || echo '无')"
+    printf '  ODIS/DDA  : %s\n' "$([ "$ODIS_DDA" -eq 1 ] && echo '有（AdODIS/DownloadManager）' || echo '无')"
+    printf '\n'
+    printf '  ★ Autodesk ODIS 专项:\n'
+    printf '    1) CER Service 在 Wine 下安装服务失败（MSI 1627）会让 ODIS 整体回滚。\n'
+    printf '       复制介质到可写目录，删除 x64/acadprivate/pkg.acadprivate.xml 里的\n'
+    printf '       pkg.cer.xml 依赖；这是已知 workaround，不是官方支持。\n'
+    printf '    2) 已安装的 ODIS Installer 可能去下载 DDA-Core，DownloadManager 卡在\n'
+    printf '       "Preparing..."。用 Setup.exe 引导出的临时 DDA Installer，或等它的\n'
+    printf '       DDA 子进程结束；不要直接调 AdODIS/V1/Installer.exe -i install。\n'
+    printf '    3) 2026 的许可 HTTP 端口实测为 37757（动态；从 AdskLicensingService.log 读）。\n'
+    printf '       认证页的登录按钮走 clic://，宿主浏览器接不了，必须用内嵌 WebView2。\n'
+    printf '       详见 references/vendor-autodesk.md 与 references/cases/autocad-2026.md。\n'
+    printf '\n'
+elif [ "$TYPE" = "offline-dir" ]; then
     printf '  包含产品  : %s\n' "${OFFLINE_APPS:-（未在 products/ 下找到清单）}"
     printf '\n'
     printf '  ★ 两条必查项:\n'
@@ -235,7 +269,7 @@ try_extract() {
 }
 
 printf '\n  → 解包中'
-if [ "$TYPE" = "offline-dir" ]; then
+if [ "$TYPE" = "offline-dir" ] || [ "$TYPE" = "autodesk-odis" ]; then
     # 目录型离线包不需要解包：payload 本来就是目录里的文件
     printf ' … 跳过（目录型包无需解包）\n'
     # ★ 目录型包的 payload 就在包里：把 EXTRACT 指向包本身，后面的主程序发现与导入表
@@ -422,6 +456,20 @@ if grep -q '^音频|' "$CLASSIFIED" 2>/dev/null; then
         "DirectMusic 在 Wine 下 very incomplete；无声可接受则忽略"
 fi
 
+# Autodesk ODIS：两个已知安装器阻断项
+if [ "$ODIS" -eq 1 ]; then
+    if [ "$ODIS_CER" -eq 1 ]; then
+        add_risk "高" "安装器：CER Service（1627）" \
+            "x64/acadprivate/pkg.acadprivate.xml 引用 pkg.cer.xml；Wine 下 CER 服务安装失败会让 ODIS 整体回滚" \
+            "复制介质到可写目录，删除 pkg.cer.xml 依赖；见 references/vendor-autodesk.md 与 references/cases/autocad-2026.md"
+    fi
+    if [ "$ODIS_DDA" -eq 1 ]; then
+        add_risk "中" "安装器：DDA 下载" \
+            "已安装的 ODIS Installer 可能下载 DDA-Core，DownloadManager 卡在 Preparing" \
+            "用 Setup.exe 引导出的临时 DDA Installer，或等 DDA 子进程结束；不要直接调 AdODIS/V1/Installer.exe -i install"
+    fi
+fi
+
 # 架构风险
 if [ "$ARCH" = "32 位 (PE32)" ]; then
     add_risk "中" "第 1 层：架构" \
@@ -459,6 +507,18 @@ fi
     printf '| 分析 PE 数 | %s |\n' "$ANALYZED"
     printf '| .NET | %s |\n' "$([ "$IS_DOTNET" -eq 1 ] && echo '**是**' || echo '否')"
     printf '\n'
+
+    if [ "$ODIS" -eq 1 ]; then
+        printf '### Autodesk ODIS 专项\n\n'
+        printf '| 项 | 值 |\n|---|---|\n'
+        printf '| 产品 | %s |\n' "${ODIS_PRODUCT:-（未解析）}"
+        printf '| Build | %s |\n' "${ODIS_BUILD:-（未解析）}"
+        printf '| CER 依赖 | %s |\n' "$([ "$ODIS_CER" -eq 1 ] && echo '**有**（pkg.cer.xml）' || echo '无')"
+        printf '| ODIS/DDA | %s |\n' "$([ "$ODIS_DDA" -eq 1 ] && echo '**有**（AdODIS/DownloadManager）' || echo '无')"
+        printf '\n'
+        printf '已知阻断：CER Service 1627 → ODIS 整体回滚；已安装 ODIS 下载 DDA-Core → 卡在 Preparing。\n'
+        printf '处理顺序与完整命令见 `vendor-autodesk.md` 2026 段与 `docs/autocad-2026.md`。\n\n'
+    fi
 
     if [ -n "$MAIN_PE" ]; then
         if [ "$SELF_PE" -eq 1 ]; then
@@ -541,10 +601,12 @@ write_facts() {
     local out="$1"
     python3 - "$out" "$FILE_ABS" "$BASE" "$TYPE" "$TYPE_DESC" "$SIZE" "$SHA" "$ARCH_NORM" \
         "$MAIN_PE_REL" "$SELF_PE" "$EXTRACTED" "$N_FILES" "$N_PE" "$ANALYZED" "$IS_DOTNET" \
-        "$IMPORTS_FILE" "$CLASSIFIED" "$NOTES" "$APP" <<'PY' || return 1
+        "$IMPORTS_FILE" "$CLASSIFIED" "$NOTES" "$APP" \
+        "$ODIS" "$ODIS_PRODUCT" "$ODIS_BUILD" "$ODIS_CER" "$ODIS_DDA" <<'PY' || return 1
 import json, os, sys
 (out, path, base, typ, type_desc, size, sha, arch, main_pe, self_pe, extracted,
- n_files, n_pe, analyzed, dotnet, imports_file, classified_file, notes, app) = sys.argv[1:20]
+ n_files, n_pe, analyzed, dotnet, imports_file, classified_file, notes, app,
+ odis, odis_product, odis_build, odis_cer, odis_dda) = sys.argv[1:25]
 
 def read_lines(p):
     if not p or not os.path.isfile(p):
@@ -575,6 +637,13 @@ data = {
     "pe_files": int(n_pe or 0),
     "imports_analyzed": int(analyzed or 0),
     "dotnet": dotnet == "1",
+    "odis": {
+        "detected": odis == "1",
+        "product": odis_product,
+        "build": odis_build,
+        "cer_dependency": odis_cer == "1",
+        "dda_downloader": odis_dda == "1",
+    },
     "imports": read_lines(imports_file)[:2000],
     "classified": classified,
     "notes": notes_list,

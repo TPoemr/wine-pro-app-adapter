@@ -116,6 +116,37 @@ else
     fi
 fi
 
+# ---------------------------------------------------------------- 1b. 运行时归属
+# Neutron 的 prefix 只能由它自己的 runtime wine 建/跑；系统 wine 会把版本戳和
+# patched natives 搞坏。这里把“prefix 属于 Neutron 布局”和“当前 wine 是不是
+# Neutron runtime”分别判定，不一致时判 undetermined（退出码 3），不替人猜。
+NEUTRON_PREFIX=0; NEUTRON_WINE=0
+NEUTRON_ROOT="${NEUTRON_ROOT:-}"
+case "$PREFIX" in
+    */neutron/prefixes/*|*/neutron-deploy/prefixes/*)
+        NEUTRON_PREFIX=1 ;;
+esac
+if [ -d "$PREFIX" ] && wpa_is_neutron_prefix "$PREFIX"; then
+    NEUTRON_PREFIX=1
+fi
+if [ -n "$WINE_BIN" ]; then
+    WINE_REAL="$(readlink -f "$WINE_BIN" 2>/dev/null || printf '%s' "$WINE_BIN")"
+    if printf '%s' "$WINE_REAL" | grep -qi 'neutron'; then
+        NEUTRON_WINE=1
+    fi
+    if [ -n "$NEUTRON_ROOT" ]; then
+        case "$WINE_REAL" in "$NEUTRON_ROOT"/*) NEUTRON_WINE=1 ;; esac
+    fi
+fi
+if [ "$NEUTRON_PREFIX" -eq 1 ]; then
+    if [ "$NEUTRON_WINE" -eq 1 ]; then
+        add_check neutron_wine pass 1 "Neutron prefix 与运行时 wine 匹配"
+    else
+        add_check neutron_wine undetermined 1 \
+            "prefix 属于 Neutron 布局，但当前 wine 不是 Neutron runtime（$WINE_BIN）。先 source \$NEUTRON_ROOT/env.sh，或用 --wine <runtime>/bin/wine；不要用系统 wine 建/跑这个 prefix"
+    fi
+fi
+
 # ---------------------------------------------------------------- 2. prefix 状态与架构
 PREFIX_EXISTS=0; ARCH=""
 if [ -d "$PREFIX" ]; then
@@ -422,10 +453,11 @@ fi
 # ---------------------------------------------------------------- gate.json
 python3 - "$RUN_DIR/gate.json" "$CHK_FILE" "$STALE_TSV" "$VERDICT" "$APP" "$PREFIX" "$INSTALLER" \
         "$WINE_BIN" "$WINE_VER" "$CUSTOM" "$ARCH" "$FS" "$FREE_GB" "$SESSION" "$(wpa_iso)" \
-        "$(wpa_skill_version)" <<'PY' || { wpa_err "gate.json 写入失败"; exit 1; }
+        "$NEUTRON_PREFIX" "$NEUTRON_ROOT" "$NEUTRON_WINE" "$(wpa_skill_version)" <<'PY' || { wpa_err "gate.json 写入失败"; exit 1; }
 import json, os, sys
 (path, chk, stale, verdict, app, prefix, installer, wine_bin, wine_ver,
- custom, arch, fs, free_gb, session, ts, ver) = sys.argv[1:17]
+ custom, arch, fs, free_gb, session, ts, neutron_prefix, neutron_root,
+ neutron_wine, ver) = sys.argv[1:20]
 
 checks = []
 if os.path.exists(chk):
@@ -459,6 +491,8 @@ data = {
     "installer": installer,
     "verdict": verdict,
     "wine": {"bin": wine_bin, "version": wine_ver, "custom": custom == "1"},
+    "neutron": {"prefix": neutron_prefix == "1", "root": neutron_root,
+                 "runtime_wine": neutron_wine == "1"},
     "prefix_state": {"exists": os.path.isdir(prefix), "arch": arch, "fs": fs, "free_gb": free_gb},
     "session": session,
     "checks": checks,

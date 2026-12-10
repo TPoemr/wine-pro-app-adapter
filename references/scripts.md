@@ -3,11 +3,11 @@
 | 脚本 | 用途 | 关键参数 |
 |---|---|---|
 | `route.sh` | 唯一入口：建 run-dir、判定阶段、打印 NEXT | `--app` `--installer` `--prefix` `--resume` `--json` |
-| `gate.sh` | 环境闸门：三态判决，写 `gate.json`（含 WoW64/noexec/lib32/CJK 检查） | `--prefix` `--installer` `--run-dir` `--wine` `--skip-32bit` |
+| `gate.sh` | 环境闸门：三态判决，写 `gate.json`（含 WoW64/noexec/lib32/CJK 与 Neutron 运行时归属检查） | `--prefix` `--installer` `--run-dir` `--wine` `--skip-32bit` |
 | `plan.sh` | 预检+案例匹配+资料检索 → `plan.json` | `--run-dir` `--app` `--installer` `--prefix` `--offline` |
 | `apply-plan.sh` | 执行计划（默认 dry-run、备份、幂等） | `--plan` `--prefix` `--apply --yes` `--only` `--skip` |
 | `patch.sh` | 补丁库：list/suggest/apply/undo/verify；支持退役与适用范围 | `--id` `--prefix` `--gate` `--log` `--yes` `--allow-outdated` `--allow-retired` `--all` |
-| `verify-app.sh` | 自动冒烟：启动+采样+判定 → `baseline.json` | `--prefix` `--exe` `--launcher` `--wine` `--app-id` `--auto-fix` |
+| `verify-app.sh` | 自动冒烟：启动+采样+判定 → `baseline.json`；支持人工证据降级 | `--prefix` `--exe` `--launcher` `--wine` `--app-id` `--auto-fix` `--manual-evidence` `--accept-auto-fail` |
 | `deliver.sh` | 交付：启动器 + .desktop + 图标 + deliver.json | `--run-dir` `--app` `--prefix` `--exe` `--app-id` `--icon` `--skip` `--yes` |
 | `evolve.sh` | 一键沉淀：case+索引+eval+门禁+版本建议 | `--run-dir` `--app` `--slug` `--status` `--bump` `--dry-run` |
 | `snapshot-prefix.sh` | rsync 硬链接快照 / 恢复 | `--prefix` `--name` `--list` `--restore` `--keep` |
@@ -17,7 +17,7 @@
 | `support-matrix.py` | 从 case 生成软件 × 运行时支持矩阵；`--check` 要求基线有证据 | `--json` `--check` `--fresh-days` |
 | `distill-check.py` | 知识上升提示（只读） | `--cases-dir` `--min-count` `--json` |
 | `metrics.py` | 统计 run-dir：阶段、判决、补丁、修复轮次 | `--runs-dir` `--last` `--json` |
-| `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告 | `--file` `--out` `--facts` `--plan` `--keep` |
+| `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告；识别 Autodesk ODIS（CER/DDA） | `--file` `--out` `--facts` `--plan` `--keep` |
 | `wine-env-probe.sh` | 环境探测与就绪检查（含 32 位实跑判决） | `--prefix` `--exe` |
 | `probe-32bit.sh` | 32 位能力实跑探针（唯一可信判据） | `--wine` `--prefix` `--timeout` |
 | `install-ucrt-fwd.sh` | 装 UCRT API-set 转发器 | `--prefix` `--dry-run` |

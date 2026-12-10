@@ -7,6 +7,7 @@
 #                 [--samples 12] [--interval 5] [--timeout 120] [--out baseline.json]
 #                 [--app-id <id>] [--no-nobus] [--keep] [--json]
 #                 [--auto-fix] [--max-rounds 3]
+#                 [--manual-evidence <file>] [--accept-auto-fail]
 #
 # 自动项（判据写死，不靠人记）：
 #   A1 import_dll 错误数 = 0                    失败回退层 1
@@ -37,6 +38,7 @@ set -uo pipefail
 PREFIX=""; EXE=""; LAUNCHER=""; RUN_DIR=""; OUT=""; APP_ID=""; WINE_OPT=""; ENV_FILE=""
 SAMPLES=12; INTERVAL=5; TIMEOUT=120
 NOBUS=0; KEEP=0; JSON=0; AUTO_FIX=0; MAX_ROUNDS=3; NO_AUTOFIX_FLAG=0
+MANUAL_EVIDENCE=""; ACCEPT_AUTOFAIL=0; MANUAL_ACCEPTED=0
 
 usage() { sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
@@ -54,6 +56,8 @@ while [ "$#" -gt 0 ]; do
         --interval)   [ "$#" -ge 2 ] || { wpa_err "--interval 缺少取值"; exit 2; }; INTERVAL="$2"; shift 2 ;;
         --timeout)    [ "$#" -ge 2 ] || { wpa_err "--timeout 缺少取值"; exit 2; }; TIMEOUT="$2"; shift 2 ;;
         --max-rounds) [ "$#" -ge 2 ] || { wpa_err "--max-rounds 缺少取值"; exit 2; }; MAX_ROUNDS="$2"; shift 2 ;;
+        --manual-evidence) [ "$#" -ge 2 ] || { wpa_err "--manual-evidence 缺少取值"; exit 2; }; MANUAL_EVIDENCE="$2"; shift 2 ;;
+        --accept-auto-fail) ACCEPT_AUTOFAIL=1; shift ;;
         --no-nobus)   NOBUS=1; shift ;;
         --keep)       KEEP=1; shift ;;
         --json)       JSON=1; shift ;;
@@ -72,6 +76,13 @@ case "$TIMEOUT" in ''|*[!0-9]*) wpa_err "--timeout 必须是正整数"; exit 2 ;
 case "$MAX_ROUNDS" in ''|*[!0-9]*) wpa_err "--max-rounds 必须是正整数"; exit 2 ;; esac
 [ "$SAMPLES" -ge 2 ] || { wpa_err "--samples 至少 2（斜率需要两个点）"; exit 2; }
 [ "$INTERVAL" -ge 1 ] || { wpa_err "--interval 至少 1 秒"; exit 2; }
+if [ -n "$MANUAL_EVIDENCE" ]; then
+    [ -s "$MANUAL_EVIDENCE" ] || { wpa_err "人工证据文件不存在或为空: $MANUAL_EVIDENCE"; exit 2; }
+fi
+if [ "$ACCEPT_AUTOFAIL" -eq 1 ] && [ -z "$MANUAL_EVIDENCE" ]; then
+    wpa_err "--accept-auto-fail 需要同时给 --manual-evidence <文件>（写清自动项为什么不可信）"
+    exit 2
+fi
 # --timeout 是总采样上限：采样窗口不能超过它
 MAX_SAMPLES=$((TIMEOUT / INTERVAL))
 [ "$MAX_SAMPLES" -lt 2 ] && MAX_SAMPLES=2
@@ -287,16 +298,27 @@ PY
     # ---- A6：app_id ----
     A6_APPID=""
     if [ -n "$APP_ID" ]; then
-        local found="${NEUTRON_WAYLAND_APP_ID:-}"
+        local found="${NEUTRON_WAYLAND_APP_ID:-}" d f
         if [ -z "$found" ] && [ -n "$LAUNCHER" ]; then
             found="$(printf '%s' "$LAUNCHER" | sed -n 's/.*NEUTRON_WAYLAND_APP_ID=\([A-Za-z0-9._-]*\).*/\1/p' | head -1)"
         fi
-        # 再退一步：按 app_id 找 .desktop，Icon 与 StartupWMClass 都一致即视为已声明
-        if [ -z "$found" ] && [ -f "$HOME/.local/share/applications/$APP_ID.desktop" ]; then
-            if grep -qx "Icon=$APP_ID" "$HOME/.local/share/applications/$APP_ID.desktop" 2>/dev/null \
-               && grep -qx "StartupWMClass=$APP_ID" "$HOME/.local/share/applications/$APP_ID.desktop" 2>/dev/null; then
-                found="$APP_ID"
-            fi
+        # 从会话日志里取实际生效的 app_id（Neutron 会打印 launcher-supplied ...）
+        if [ -z "$found" ] && [ -n "$log" ] && [ -f "$log" ]; then
+            found="$(grep -o 'launcher-supplied Wayland app_id "[^"]*"' "$log" 2>/dev/null \
+                     | tail -1 | sed 's/.*"\([^"]*\)"$/\1/')"
+        fi
+        # 再退一步：家目录或 Neutron deploy 的 .desktop 里 StartupWMClass/Icon 都等于 APP_ID
+        if [ -z "$found" ]; then
+            for d in "$HOME/.local/share/applications" "${NEUTRON_ROOT:-}/xdg/data/applications"; do
+                [ -d "$d" ] || continue
+                for f in "$d"/*.desktop; do
+                    [ -f "$f" ] || continue
+                    if grep -qx "StartupWMClass=$APP_ID" "$f" 2>/dev/null \
+                       && grep -qx "Icon=$APP_ID" "$f" 2>/dev/null; then
+                        found="$APP_ID"; break 2
+                    fi
+                done
+            done
         fi
         if [ -n "$found" ]; then
             if [ "$found" = "$APP_ID" ]; then A6_APPID=1; else A6_APPID=0; fi
@@ -354,6 +376,11 @@ judge() {
     else
         VERDICT="auto-pass"
     fi
+    # 人工证据只能把 auto-fail 降为 partial，保留 failed_layers，绝不改写成 pass
+    if [ "$VERDICT" = "auto-fail" ] && [ "$ACCEPT_AUTOFAIL" -eq 1 ] && [ -s "$MANUAL_EVIDENCE" ]; then
+        VERDICT="partial"
+        MANUAL_ACCEPTED=1
+    fi
     FAILED_LAYERS="$(printf '%s\n' $layers | sort -n | uniq | tr '\n' ' ' | sed 's/ $//')"
 }
 
@@ -361,10 +388,12 @@ write_baseline() {
     python3 - "$OUT" "$PREFIX_ABS" "$EXE_ABS" "$LAUNCHER" "$VERDICT" "$FAILED_LAYERS" \
         "$A1_IMPORTS" "$A2_MODULES" "$A3_SLOPE" "$A3_PASS" "$A4_ALIVE" "$A5_WINDOW" \
         "$A6_APPID" "$A7_EXIT" "$SAMPLES_FILE" "$SESSION" "${WINE_BIN}" \
-        "$(wpa_iso)" "$(wpa_skill_version)" "$PASS_LOG" "$APP_ID" <<'PY'
+        "$(wpa_iso)" "$(wpa_skill_version)" "$PASS_LOG" "$APP_ID" \
+        "$MANUAL_EVIDENCE" "$ACCEPT_AUTOFAIL" "$MANUAL_ACCEPTED" <<'PY'
 import json, os, platform, subprocess, sys
 (out, prefix, exe, launcher, verdict, layers, a1, a2, a3s, a3p, a4, a5, a6, a7,
- samples_file, session, wine_bin, ts, ver, log, app_id) = sys.argv[1:22]
+ samples_file, session, wine_bin, ts, ver, log, app_id,
+ manual_evidence, accept_auto_fail, manual_accepted) = sys.argv[1:25]
 
 def num(v):
     try:
@@ -417,6 +446,11 @@ data = {
     },
     "manual_required": ["ui_language", "titlebar_buttons", "activation_page",
                         "core_function", "save_export"],
+    "manual_evidence": {
+        "path": manual_evidence or None,
+        "accept_auto_fail": accept_auto_fail == "1",
+        "accepted": manual_accepted == "1",
+    },
     "verdict": verdict,
     "failed_layers": [int(x) for x in layers.split() if x.isdigit()],
     "log": log,
@@ -450,6 +484,13 @@ print_report() {
     printf '\n    判决: %s\n' "$VERDICT"
     [ -n "$FAILED_LAYERS" ] && printf '    失败层: %s\n' "$FAILED_LAYERS"
     printf '    baseline.json: %s\n' "$OUT"
+    if [ -n "$MANUAL_EVIDENCE" ]; then
+        if [ "$MANUAL_ACCEPTED" -eq 1 ]; then
+            printf '    人工证据      : %s（auto-fail → partial；failed_layers 保留）\n' "$MANUAL_EVIDENCE"
+        else
+            printf '    人工证据      : %s（未覆盖自动判决）\n' "$MANUAL_EVIDENCE"
+        fi
+    fi
     printf '\n  待人工确认（脚本不代判）:\n'
     printf '    · 界面语言 / 三按钮 / 激活登录页 / 一次核心功能 / 保存-关闭-重开 / 导出\n'
 }

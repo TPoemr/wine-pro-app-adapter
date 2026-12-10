@@ -3,6 +3,35 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.10.0] - 2026-12-11
+
+**主题：AutoCAD 2026 实战的 P0 修正——运行时归属、ODIS 预检、app_id 与人工证据。**
+
+### 新增
+
+- `gate.sh` 增加 Neutron 运行时归属检查：prefix 属于 Neutron 布局但当前 wine 是系统 Wine 时，
+  判 `undetermined`（退出码 3），要求 `source env.sh` 或 `--wine <runtime>/bin/wine`；
+  `gate.json` 增加 `neutron` 段。
+- `analyze-installer.sh` 识别 Autodesk ODIS：解析 `setup.xml`（产品/Build），检测
+  `x64/acadprivate/pkg.acadprivate.xml` 的 CER 依赖与 `ODIS/AdODIS-installer.exe`；
+  报告与 `facts.json` 增加 ODIS 专项和两条已知阻断（CER 1627、DDA 下载卡死）。
+- `verify-app.sh`：
+  - A6 从会话日志 `launcher-supplied Wayland app_id` 与家目录/Neutron deploy 的 `.desktop`
+    解析实际 app_id，不再只按文件名硬找。
+  - 新增 `--manual-evidence <文件> --accept-auto-fail`：只把 `auto-fail` 降为 `partial`，
+    保留 `failed_layers`，防止误判把 `evolve` 整条链卡死；不能改成 `working`。
+- 新增 `references/cases/autocad-2026.md`：ODIS 25.1.60.0、CER 1627、DDA 卡死、
+  WebView2 内存、`clic://` 认证、Neutron 程序启动与 GPU 实测。
+
+### 说明
+
+- `vendor-autodesk.md` 补 §5.7（2026 ODIS/CER/DDA/WebView2/37757 端口），并在 §5.1 标出
+  “2026 + 新 Neutron 不需要 vdesk”的例外。
+- `tool-choice.md` 修正 `neutron programs install` 的适用边界：ODIS/自带 bundle 的安装器
+  要走厂商流程后手工注册程序；补 `prefix create` 的 beta.47 版本回退与 `clic://` 认证边界。
+- `vendor-adobe.md`：外部浏览器登录只在页面不走自定义协议时成立；`clic://` 这类必须用内嵌 WebView2。
+- 手工 `wineboot -u` 仍禁止；`neutron prefix provision` 内部的 wineboot 是受支持路径。
+
 ## [2.9.2] - 2026-12-10
 
 ### 修正

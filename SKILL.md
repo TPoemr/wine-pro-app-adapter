@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240; pin with `neutron runtime list`, beta channel moves fast; Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.9.2"
+  version: "2.10.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -125,6 +125,7 @@ scripts/wine-env-probe.sh --prefix <prefix路径> --exe <exe相对路径>
 - **`WINEARCH` 在 prefix 创建时确定且不可改**，用 `grep '#arch' <prefix>/system.reg` 验证。
 - **Wine 不是沙盒**：prefix 内程序默认能通过 `Z:` 访问整个宿主文件系统。
 - **定制 Wine prefix 上禁止 `wineboot -u`**。标准 Wine 上它是常规操作，但在 Neutron 等带 patched natives 的 prefix 上会 revert 掉 `dwrite`/`dcomp`/`dxcore`，图形栈退回原状、之前工作白费。详见 `references/vendor-originlab.md` §5.3.3。
+- **禁的是“手工” `wineboot -u`**；Neutron 的 `neutron prefix provision` 内部自己管理 wineboot 与版本戳，是受支持的路径。不要因为这条原则而跳过 provision。
 - **Neutron 上建/升级 prefix 走它自己的 CLI**：`neutron prefix create`（beta.47+）、`neutron prefix provision`、`neutron update`（会迁移 prefix）。不要 `wineboot -u`，也别在手搓 prefix 后叠加 UCRT/DLL 脚本；见 `tool-choice` §Neutron。
 
 ### 阶段 2：按症状定位
@@ -148,7 +149,8 @@ scripts/wine-env-probe.sh --prefix <prefix路径> --exe <exe相对路径>
 
 **DLL override 两处配置别冲突**（最高频坑点）：环境变量 `WINEDLLOVERRIDES` 用 `n/b` 缩写（`"mscoree=n;mshtml=b"`），注册表 `[Software\\Wine\\DllOverrides]` 用全词（`"vcruntime140"="native,builtin"`）；冲突时**环境变量优先**。语法见 `methodology` §4。
 
-**虚拟桌面**（自绘标题栏软件的必备解法）：`wine explorer /desktop=AppName,1792x1120 app.exe`。★ 尺寸要比屏幕小一圈 —— 贴边时鼠标落在边缘会被命中测试判成标题栏（日志 `WM_SYSCOMMAND f012` 而非 `f120`），表现为"还原要点很多次"。详见 `diagnostics` §13。
+**虚拟桌面**（标准 Wine/旧定制 Wine 上自绘标题栏软件的常用解法）：`wine explorer /desktop=AppName,1792x1120 app.exe`。★ 尺寸要比屏幕小一圈 —— 贴边时鼠标落在边缘会被命中测试判成标题栏（日志 `WM_SYSCOMMAND f012` 而非 `f120`），表现为"还原要点很多次"。详见 `diagnostics` §13。
+★ **新版 Neutron 的 Wayland 驱动可能已经给出真标题栏**：AutoCAD 2026 实测直接启动就有三按钮，不需要 vdesk；先看实际窗口，再决定是否套 vdesk，不要无条件套用。
 
 **Wayland 任务栏图标**：`Icon=`、`StartupWMClass=`、`NEUTRON_WAYLAND_APP_ID` 三处必须都等于 `.desktop` 文件名；改完跑 `gtk-update-icon-cache -f ~/.local/share/icons/hicolor` + `update-desktop-database ~/.local/share/applications`。
 
@@ -184,6 +186,7 @@ scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> --status <w
 
 人工项（核心功能/保存导出/三按钮/语言/任务栏）按 `references/acceptance.md` 确认；
 Neutron prefix 额外跑 `neutron doctor --prefix <P>`（`--json` 可并入 baseline），再按 acceptance 验收。
+自动项明显误判时，可用 `verify-app.sh --manual-evidence <文件> --accept-auto-fail`：它只把 `auto-fail` 降为 `partial`、保留 `failed_layers`，绝不能改成 `working`。
 看不到界面时只报日志可量化项，别假装看过（`vendor-adobe` §6.7）。
 
 ## 脚本速查
