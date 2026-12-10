@@ -7,6 +7,7 @@ status: working
 confidence: tested
 last_verified: 2026-12-08
 environment: "Arch Linux 7.3.6 / Neutron Wine 11.10-240 / Wayland / NVIDIA GTX 1650 (DXVK) + AMD Cezanne"
+wine_build: "11.10-240"
 installer: "Adobe CC offline package via mudhut install --method offline"
 prefix: "~/.local/share/neutron/prefixes/au2025 (ext4, ~3.3 GB)"
 signals:

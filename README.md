@@ -204,6 +204,7 @@ wine-pro-app-adapter/
     ├── new-app-launcher.sh         # 启动器骨架
     ├── new-case.sh                 # 新建实测案例
     ├── upstream-check.sh           # 上游事实漂移检查
+    ├── support-matrix.py           # case → 支持矩阵 / 基线证据检查
     └── case-index.py               # 生成/校验 cases 索引
 ```
 
@@ -221,6 +222,7 @@ wine-pro-app-adapter/
 | `diag-window-click.sh` | 抓 `WM_SYSCOMMAND`/`handle_nc_hit_test`，定位还原按钮命不中 | `--prefix --exe --vdesk 名字,WxH` |
 | `new-app-launcher.sh` | 生成含五层关卡实现的新软件启动器 | `--name --prefix --exe --vdesk WxH --arch` |
 | `upstream-check.sh` | 核对 Neutron / Mud Hut / neutron-wine 快照是否落后上游；漂移时给出该重读/重跑的清单 | `--refresh` / `--offline` / `--json` |
+| `support-matrix.py` | 从实测 case 生成“软件 × 运行时”支持矩阵；`--check` 要求 `tested_baseline` 有 case 证据 | `--json` / `--check` / `--fresh-days` |
 | `probe-32bit.sh` | 32 位能力实跑探针（唯一可信判据） | `--wine --prefix --timeout` |
 | `new-case.sh` | 从模板新建实测案例 | `--app "<名称>" --slug <slug>` |
 | `case-index.py` | 生成/校验 `cases/README.md` 索引 | `--write` / `--check` / `--strict` |
@@ -343,6 +345,8 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 ```
 
 校验项包括：目录结构、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`、evals 结构一致性。
+
+`validate.sh` 还会跑 `support-matrix.py --check`：`tested_baseline` 必须至少有一个版本匹配、状态为 `working|partial`、未过期的 case 作证据。仓库的 GitHub Actions 每周跑一次 `upstream-check.sh`，漂移时自动开/更新 issue，不会自动改文档或推基线。
 
 装官方校验器：`pip install skills-ref`
 

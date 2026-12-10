@@ -10,6 +10,7 @@
 - [4. 自动修复边界](#4-自动修复边界)
 - [5. 回滚矩阵](#5-回滚矩阵)
 - [6. 硬性禁止](#6-硬性禁止)
+- [7. 生命周期：applies_to 与退役](#7-生命周期applies_to-与退役)
 
 ## 1. 两个执行器
 
@@ -77,3 +78,23 @@ scripts/patch.sh apply --id <id> --prefix <P> --yes
 `wineboot -u`（定制 prefix）、`sudo`、杀用户进程、`rm -rf`、改应用二进制、
 激活/DRM 绕过工具（含 UNPP）、自动 `git commit`/`push`。
 以上任一项出现在 plan 或日志里，停止并报告。
+
+## 7. 生命周期：applies_to 与退役
+
+补丁不是永久真理。上游修好后，旧补丁继续存在会污染判断，所以补丁库支持生命周期字段：
+
+| 字段 | 取值 | 作用 |
+|---|---|---|
+| `status` | `active`（默认）/ `retired` | `retired` 不出现在 `suggest`；`list` 默认隐藏，`--all` 才显示；`apply` 拒绝，除非 `--allow-retired` |
+| `applies_to.runtime_min` / `runtime_max` | 如 `11.10-200` / `11.10-240` | 运行时超出范围时，`plan` 退出码 3、`apply` 拒绝，除非 `--allow-outdated` |
+
+运行时版本按 `NEUTRON_WINE_VERSION`（环境变量或 prefix 的 `neutron-env.conf`）判定；判不出来时只提示、不阻拦（undetermined）。
+
+**退役的正确顺序**：
+
+1. 在新 runtime 上留一个“不应用该补丁也能跑”的 case，`wine_build` 写实际版本。
+2. 给补丁加 `applies_to.runtime_max`（最后验证适用的版本）。
+3. 确认没有回归后，把 `status` 改成 `retired`，在 `source` 里写清新版本下的证据。
+4. 不要直接删除补丁数据——退役保留历史，也方便回滚判断。
+
+`--allow-outdated` / `--allow-retired` 只用于“确认行为仍未变”的兜底；用了要在 case 或 run-dir 里留痕。

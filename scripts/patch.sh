@@ -2,10 +2,11 @@
 # patch.sh —— 补丁层入口：列出 / 建议 / 应用 / 回滚 / 验证补丁。
 #
 # 用法：
-#   patch.sh list    --prefix <prefix>
+#   patch.sh list    --prefix <prefix> [--all]
 #   patch.sh suggest [--prefix <prefix>] [--gate <gate.json>] [--log <日志>] [--symptom <症状id> ...] [--json]
 #   patch.sh apply   --id <补丁id> --prefix <prefix> [--gate <gate.json>] [--run-dir <目录>]
 #                    [--vdesk <WxH>] [--allow-shim --shim-dll <名字> --shim-exports <a,b,c>]
+#                    [--allow-outdated] [--allow-retired]
 #                    [--no-snapshot] [--reapply] [--yes]
 #   patch.sh undo    --id <补丁id> --prefix <prefix> [--yes]
 #   patch.sh verify  --id <补丁id> --prefix <prefix>
@@ -34,7 +35,8 @@ CMD="${1:-}"
 shift
 
 ID=""; PREFIX=""; RUN_DIR=""; GATE=""; LOG=""; VDESK=""; JSON=0
-YES=0; NO_SNAPSHOT=0; REAPPLY=0; ALLOW_SHIM=0; SHIM_DLL=""; SHIM_EXPORTS=""
+YES=0; NO_SNAPSHOT=0; REAPPLY=0; ALLOW_SHIM=0; ALLOW_OUTDATED=0; ALLOW_RETIRED=0; ALL=0
+SHIM_DLL=""; SHIM_EXPORTS=""
 SYMPTOMS=()
 
 usage() { sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
@@ -51,6 +53,9 @@ while [ "$#" -gt 0 ]; do
         --shim-dll)     [ "$#" -ge 2 ] || { wpa_err "--shim-dll 缺少取值"; exit 2; }; SHIM_DLL="$2"; shift 2 ;;
         --shim-exports) [ "$#" -ge 2 ] || { wpa_err "--shim-exports 缺少取值"; exit 2; }; SHIM_EXPORTS="$2"; shift 2 ;;
         --allow-shim)   ALLOW_SHIM=1; shift ;;
+        --allow-outdated) ALLOW_OUTDATED=1; shift ;;
+        --allow-retired)  ALLOW_RETIRED=1; shift ;;
+        --all)            ALL=1; shift ;;
         --no-snapshot)  NO_SNAPSHOT=1; shift ;;
         --reapply)      REAPPLY=1; shift ;;
         --yes)          YES=1; shift ;;
@@ -75,6 +80,9 @@ E_ARGS=(--patches "$PATCHES" --signatures "$WPA_DATA_DIR/error-signatures.json" 
 [ -n "$SHIM_DLL" ] && E_ARGS+=(--shim-dll "$SHIM_DLL")
 [ -n "$SHIM_EXPORTS" ] && E_ARGS+=(--shim-exports "$SHIM_EXPORTS")
 [ "$ALLOW_SHIM" -eq 1 ] && E_ARGS+=(--allow-shim)
+[ "$ALLOW_OUTDATED" -eq 1 ] && E_ARGS+=(--allow-outdated)
+[ "$ALLOW_RETIRED" -eq 1 ] && E_ARGS+=(--allow-retired)
+[ "$ALL" -eq 1 ] && E_ARGS+=(--all)
 [ "$REAPPLY" -eq 1 ] && E_ARGS+=(--reapply)
 for s in ${SYMPTOMS[@]+"${SYMPTOMS[@]}"}; do E_ARGS+=(--symptom "$s"); done
 

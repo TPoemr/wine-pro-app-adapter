@@ -120,6 +120,58 @@ def build_context(args):
 PLACEHOLDER_RE = re.compile(r"\{([a-z_]+)\}")
 
 
+def detect_runtime_version(ctx):
+    """优先环境变量，其次 prefix 的 neutron-env.conf；判定不了就返回空。"""
+    for key in ("NEUTRON_WINE_VERSION", "WINE_VERSION"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    env_file = ctx.get("env_file", "")
+    if env_file and os.path.isfile(env_file):
+        try:
+            with open(env_file, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    m = re.match(r"(?:export\s+)?NEUTRON_WINE_VERSION=['\"]?([^'\"\s]+)", line)
+                    if m:
+                        return m.group(1)
+        except OSError:
+            pass
+    return ""
+
+
+def version_tuple(value):
+    text = str(value or "").strip().lower()
+    if text.startswith("wine-"):
+        text = text[5:]
+    text = text.lstrip("v")
+    m = re.search(r"(\d+\.\d+)-(\d+)", text)
+    if m:
+        return (tuple(int(x) for x in m.group(1).split(".")), int(m.group(2)))
+    nums = tuple(int(x) for x in re.findall(r"\d+", text))
+    return (nums, 0) if nums else None
+
+
+def check_applies_to(patch, ctx):
+    """返回 (verdict, runtime, reason)；verdict: none | ok | outside | unknown。"""
+    spec = patch.get("applies_to") or {}
+    if not spec:
+        return "none", "", ""
+    runtime = detect_runtime_version(ctx)
+    if not runtime:
+        return "unknown", "", "补丁声明了 applies_to，但无法判定当前运行时版本（设 NEUTRON_WINE_VERSION）"
+    current = version_tuple(runtime)
+    if current is None:
+        return "unknown", runtime, f"无法解析运行时版本: {runtime}"
+    low = spec.get("runtime_min")
+    high = spec.get("runtime_max")
+    if low and version_tuple(low) and current < version_tuple(low):
+        return "outside", runtime, f"补丁适用于 >= {low}，当前 {runtime}"
+    if high and version_tuple(high) and current > version_tuple(high):
+        return "outside", runtime, f"补丁适用于 <= {high}，当前 {runtime}（可能已被上游修复，确认后再用）"
+    return "ok", runtime, ""
+
+
+
 def resolve(text, ctx, problems, where):
     if not isinstance(text, str):
         return text
@@ -598,14 +650,22 @@ def cmd_list(args):
     doc = load_json(args.patches, "patches.json")
     ledger = ledger_load(args.prefix) if args.prefix else {"entries": []}
     applied = {e["id"]: e for e in ledger.get("entries", []) if not e.get("undone_at")}
-    print(f"  补丁库 {len(doc.get('patches', []))} 个；本 prefix 已应用 {len(applied)} 个")
-    for p in doc.get("patches", []):
+    patches = doc.get("patches", [])
+    visible = [p for p in patches if getattr(args, "all", False) or p.get("status", "active") != "retired"]
+    retired = len(patches) - len([p for p in patches if p.get("status", "active") != "retired"])
+    print(f"  补丁库 {len(patches)} 个（退役 {retired}，--all 显示）；本 prefix 已应用 {len(applied)} 个")
+    for p in visible:
         state = "已应用" if p["id"] in applied else "未应用"
         flags = []
         if p.get("requires_confirm"):
             flags.append("需确认")
         if p.get("experimental"):
             flags.append("实验性")
+        if p.get("status") == "retired":
+            flags.append("已退役")
+        spec = p.get("applies_to") or {}
+        if spec:
+            flags.append(f"runtime {spec.get('runtime_min', '*')}..{spec.get('runtime_max', '*')}")
         print(f"    [{p.get('tier')}] {p['id']:<26} {state:<6} {'/'.join(flags):<10} {p.get('title', '')}")
     return 0
 
@@ -653,6 +713,8 @@ def cmd_suggest(args):
 
     out = []
     for p in doc.get("patches", []):
+        if p.get("status", "active") == "retired":
+            continue
         trig = p.get("trigger") or {}
         why = []
         if set(trig.get("gate_warning") or []) & warn_ids:
@@ -755,8 +817,15 @@ def print_plan(patch, ctx, resolved, problems, conflicts, ledger):
 def cmd_plan(args):
     patch, ctx, resolved, problems, gate, conflicts = prepare(args)
     ledger = ledger_load(args.prefix)
+    verdict, runtime, reason = check_applies_to(patch, ctx)
+    if runtime:
+        print(f"  运行时: {runtime}")
+    if verdict in ("outside", "unknown"):
+        print(f"  ⚠️ 适用范围: {reason}")
     print_plan(patch, ctx, resolved, problems, conflicts, ledger)
     if problems:
+        return 3
+    if verdict == "outside" and not args.allow_outdated:
         return 3
     hard = [c for c in conflicts if not c.get("soft")]
     if hard:
@@ -806,6 +875,11 @@ def run_actions(actions, ctx, entry, backup_root, dry, gate, args):
 def cmd_apply(args):
     patch, ctx, resolved, problems, gate, conflicts = prepare(args)
     ledger = ledger_load(args.prefix)
+    if patch.get("status", "active") == "retired" and not args.allow_retired:
+        die(3, f"{patch['id']} 已退役：确认仍需要请加 --allow-retired")
+    verdict, runtime, reason = check_applies_to(patch, ctx)
+    if verdict == "outside" and not args.allow_outdated:
+        die(3, f"{reason}；确认仍适用请加 --allow-outdated")
     if problems:
         for p in problems:
             print(f"  ❌ {p}")
@@ -918,6 +992,9 @@ def main():
     ap.add_argument("--shim-dll", default="")
     ap.add_argument("--shim-exports", default="")
     ap.add_argument("--allow-shim", action="store_true")
+    ap.add_argument("--allow-outdated", action="store_true")
+    ap.add_argument("--allow-retired", action="store_true")
+    ap.add_argument("--all", action="store_true")
     ap.add_argument("--custom-wine", action="store_true")
     ap.add_argument("--reapply", action="store_true")
     ap.add_argument("--dry-run", action="store_true")

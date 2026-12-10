@@ -78,6 +78,15 @@ def iso_now():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def detect_wine_build(*values):
+    """从 environment / baseline 的 wine 字段里抽运行时版本（如 11.10-240）。"""
+    for value in values:
+        m = re.search(r"\b(\d+\.\d+-\d+)\b", str(value or ""))
+        if m:
+            return m.group(1)
+    return ""
+
+
 def upstream_snapshot():
     """当前上游事实快照，写进 case frontmatter，标明结论属于哪个运行时时代。"""
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -300,6 +309,7 @@ def build_case(existing, app, slug, status, run_dir, docs, now):
     environment = " / ".join(x for x in [env.get("kernel"), env.get("wine"), env.get("session"),
                                          (f"prefix {fs}" if fs else "")] if x)
     upstream = upstream_snapshot()
+    wine_build = detect_wine_build(env.get("wine"), environment)
     updates = {
         "app": quote(app),
         "slug": quote(slug),
@@ -307,6 +317,7 @@ def build_case(existing, app, slug, status, run_dir, docs, now):
         "confidence": "tested",
         "last_verified": date,
         "environment": quote(environment) if environment else None,
+        "wine_build": quote(wine_build) if wine_build else None,
         "upstream": quote(upstream) if upstream else None,
         "installer": quote(plan.get("installer") or "") if plan.get("installer") else None,
         "prefix": quote(plan.get("prefix") or (docs["baseline"].get("app") or {}).get("prefix") or "") or None,
@@ -336,6 +347,7 @@ def build_case(existing, app, slug, status, run_dir, docs, now):
             "confidence: tested\n"
             f"last_verified: {date}\n"
             f"environment: {updates['environment'] or ''}\n"
+            f"wine_build: {updates['wine_build'] or ''}\n"
             f"upstream: {updates['upstream'] or ''}\n"
             f"installer: {updates['installer'] or ''}\n"
             f"prefix: {updates['prefix'] or ''}\n"

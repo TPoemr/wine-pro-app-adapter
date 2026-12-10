@@ -28,6 +28,8 @@
 
 **未验证**：标准 Wine（upstream）、Wine-Staging、Proton、X11 会话。NVIDIA 独显只在 Audition 2025 上实测（DXVK）；Origin/AutoCAD 的 AMD 结论不要直接外推到 NVIDIA。Neutron 官方只把 Wayland 列为正式支持，X11 为 Experimental（beta.46/47 起持续修窗口）。
 
+> **支持矩阵**：`scripts/support-matrix.py` 从 case 生成“软件 × 运行时”矩阵；`--check` 要求 `tested_baseline` 有版本匹配、未过期的 `working|partial` case 作证据（`validate.sh` 会跑）。支持声明不能脱离 case。
+
 > **Wine 11 变化**：新 WoW64 完成（没有 `wine64` loader；`WINEARCH=win32` 被拒绝，旧 win32 prefix 必须重建并重装；64 位 prefix 可直接跑 32 位 PE）、NTSync 需要内核 ≥6.14 与 `/dev/ntsync`、Wayland 驱动仍属实验性。**16 位程序的 WoW64 thunk 仍有已知回归（Bug 60389）**。升级前按 §4 备份/克隆 prefix；迁移细节见 `community-issues` §1。
 
 ---

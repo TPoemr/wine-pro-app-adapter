@@ -113,6 +113,7 @@ scripts/diag-window-click.sh --prefix <path> --exe <path> --vdesk Name,WxH
 scripts/new-app-launcher.sh --name app --prefix <path> --exe <path> --vdesk WxH --arch win64
 scripts/new-case.sh --app "<名称>" --slug <slug>             # 新建实测案例
 scripts/upstream-check.sh                                    # 上游事实漂移检查（只读；--offline 用缓存）
+python3 scripts/support-matrix.py --check                    # 基线必须有 case 证据
 python3 scripts/case-index.py --write                        # 更新案例索引
 ```
 

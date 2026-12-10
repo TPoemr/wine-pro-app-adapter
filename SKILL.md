@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240; pin with `neutron runtime list`, beta channel moves fast; Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.8.0"
+  version: "2.9.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -189,7 +189,7 @@ Neutron prefix 额外跑 `neutron doctor --prefix <P>`（`--json` 可并入 base
 ## 脚本速查
 
 完整表见 `references/scripts.md`；判读规则见脚本顶部注释和 `references/diagnostics.md`。
-流程类用 `route.sh` / `gate.sh` / `plan.sh` / `apply-plan.sh` / `verify-app.sh` / `evolve.sh` / `upstream-check.sh`；
+流程类用 `route.sh` / `gate.sh` / `plan.sh` / `apply-plan.sh` / `verify-app.sh` / `evolve.sh` / `upstream-check.sh`；支持矩阵与基线证据用 `support-matrix.py`；
 处置类用 `install-ucrt-fwd.sh` / `fix-dll-case.sh` / `patch.sh` / `diag-*` / `wine-nobus.sh`。
 
 ## 参考文档

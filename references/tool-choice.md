@@ -38,10 +38,12 @@ Neutron 不只是一个 Wine 运行时：`neutron` 本身管理 prefix、程序�
 
 Neutron 的事实（命令、安装方法、运行时版本、X11 状态）有保质期，文档不能靠手工追：
 
-- `scripts/upstream-check.sh` 只读核对 3 个仓库的 latest release/tag；12h 缓存，支持 `--offline` / `--refresh` / `--json`。
+- `scripts/upstream-check.sh` 只读核对 3 个仓库的 latest release/tag；12h 缓存，支持 `--offline` / `--refresh` / `--json`；还会 diff 上游 README 与 release notes，生成命令面/章节变更摘要（`--no-delta` 可关）。
 - 漂移时按输出重读 `vendor-adobe` §6.4、`compatibility` §4.1，并重跑受影响 case；确认行为后才更新 `scripts/data/upstreams.json`。
 - `route.sh` / `plan.sh` 只读缓存：缓存超过 7 天或检测到漂移会提示；`validate.sh` 永不联网。
-- **基线只认实测**：`tested_baseline` 必须来自跑通并验收过的运行时，不能把 `observed`（最新版）当成已支持。
+- **基线只认实测**：`tested_baseline` 必须来自跑通并验收过的运行时，不能把 `observed`（最新版）当成已支持。`scripts/support-matrix.py --check` 会在 `validate.sh` 里强制这一点。
+- 补丁会过时：`patches.json` 支持 `status: retired` 与 `applies_to.runtime_min/max`；超出范围的补丁默认拒绝应用（见 `patching` §7）。
+- 仓库的 GitHub Actions 每周跑一次漂移检查并开/更新 issue；它不会自动改文档、推基线或升级 prefix。
 
 ## 工具对照
 

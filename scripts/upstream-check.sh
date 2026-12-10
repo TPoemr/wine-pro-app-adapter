@@ -6,13 +6,15 @@
 #   upstream-check.sh --refresh       # 强制联网
 #   upstream-check.sh --offline       # 只用缓存（无网络 / CI）
 #   upstream-check.sh --json          # 结构化输出
+#   upstream-check.sh --no-delta      # 只比版本，不抓 README / release notes 做变更摘要
 #   upstream-check.sh --ttl-hours 24 --stale-days 7
 #
 # 它做什么：
 #   1. 读 scripts/data/upstreams.json：观察版本、验证基线、受影响文档
 #   2. 查 GitHub API：每个仓库 latest release + 最近 tag（3 仓共 6 个请求）
-#   3. 比对后写缓存 ~/.local/state/wine-pro-app-adapter/cache/upstream/latest.json
-#   4. 漂移时打印「该重读哪节、该重跑哪个 case」
+#   3. 抓上游 README 与 release notes，和上次缓存比对，生成命令面/章节变更摘要
+#   4. 比对后写缓存 ~/.local/state/wine-pro-app-adapter/cache/upstream/latest.json
+#   5. 漂移时打印「该重读哪节、该重跑哪个 case」
 #
 # 它不做什么：不在离线时假装核对（无缓存 → 退出码 3）；不改文档；不跑 neutron update。
 #
@@ -23,15 +25,16 @@ set -uo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-OFFLINE=0; JSON=0; REFRESH=0; TTL_HOURS=12; STALE_DAYS=7
+OFFLINE=0; JSON=0; REFRESH=0; NO_DELTA=0; TTL_HOURS=12; STALE_DAYS=7
 
-usage() { sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --offline)    OFFLINE=1; shift ;;
         --refresh)    REFRESH=1; shift ;;
         --json)       JSON=1; shift ;;
+        --no-delta)   NO_DELTA=1; shift ;;
         --ttl-hours)  [ "$#" -ge 2 ] || { wpa_err "--ttl-hours 缺少取值"; exit 2; }; TTL_HOURS="$2"; shift 2 ;;
         --stale-days) [ "$#" -ge 2 ] || { wpa_err "--stale-days 缺少取值"; exit 2; }; STALE_DAYS="$2"; shift 2 ;;
         -h|--help)    usage; exit 0 ;;
@@ -48,7 +51,7 @@ MANIFEST="$WPA_DATA_DIR/upstreams.json"
 CACHE_DIR="$WPA_STATE_DIR/cache/upstream"
 mkdir -p "$CACHE_DIR" 2>/dev/null || { wpa_err "无法创建 $CACHE_DIR"; exit 1; }
 
-exec python3 - "$MANIFEST" "$CACHE_DIR/latest.json" "$OFFLINE" "$REFRESH" "$TTL_HOURS" "$STALE_DAYS" "$JSON" <<'PY'
+exec python3 - "$MANIFEST" "$CACHE_DIR/latest.json" "$OFFLINE" "$REFRESH" "$TTL_HOURS" "$STALE_DAYS" "$JSON" "$NO_DELTA" <<'PY'
 import datetime
 import json
 import os
@@ -57,9 +60,9 @@ import subprocess
 import sys
 import time
 
-(manifest_path, cache_path, offline, refresh, ttl_hours, stale_days, want_json) = (
+(manifest_path, cache_path, offline, refresh, ttl_hours, stale_days, want_json, no_delta) = (
     sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4] == "1",
-    float(sys.argv[5]), float(sys.argv[6]), sys.argv[7] == "1",
+    float(sys.argv[5]), float(sys.argv[6]), sys.argv[7] == "1", sys.argv[8] == "1",
 )
 
 try:
@@ -121,7 +124,7 @@ def gh(url):
 
 def fetch_source(source):
     repo = source.get("repo", "")
-    out = {"repo": repo, "latest_release": "", "latest_tag": "", "errors": []}
+    out = {"repo": repo, "latest_release": "", "latest_tag": "", "errors": [], "release_body": ""}
     if not repo:
         out["errors"].append("缺 repo")
         return out
@@ -130,12 +133,123 @@ def fetch_source(source):
         out["errors"].append(f"release: {err}")
     elif isinstance(release, dict):
         out["latest_release"] = release.get("tag_name") or ""
+        out["release_body"] = release.get("body") or ""
     tags, err = gh(f"https://api.github.com/repos/{repo}/tags?per_page=10")
     if err:
         out["errors"].append(f"tags: {err}")
     elif isinstance(tags, list) and tags:
         out["latest_tag"] = tags[0].get("name") or ""
     return out
+
+
+def fetch_text(url):
+    cmd = [
+        "curl", "-sS", "--max-time", "20",
+        "-A", "wine-pro-app-adapter upstream-check",
+        "-w", "\n%{http_code}",
+        url,
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+    except Exception as exc:
+        return None, str(exc)
+    if proc.returncode != 0:
+        return None, (proc.stderr or "").strip()[:160] or f"curl exit {proc.returncode}"
+    body, _, code = proc.stdout.rpartition("\n")
+    code = code.strip()
+    if not code.startswith("2"):
+        return None, f"HTTP {code or '?'}"
+    return body, None
+
+
+def readme_of(repo):
+    for branch in ("main", "master"):
+        text, _err = fetch_text(f"https://raw.githubusercontent.com/{repo}/{branch}/README.md")
+        if text is not None:
+            return text
+    return None
+
+
+HEAD_RE = re.compile(r"^#{1,4}\s+(.+)$")
+CMD_RE = re.compile(r"\b(?:neutron|mudhut)\s+[a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*)?")
+TICK_RE = re.compile(r"`((?:neutron|mudhut)[^`]{0,80})`")
+
+
+def surface(text):
+    """抽取上游文档里的命令面与章节标题，用于版本间比对。"""
+    commands, headings = set(), set()
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        heading = HEAD_RE.match(stripped)
+        if heading:
+            headings.add(heading.group(1).strip())
+        for command in CMD_RE.findall(stripped):
+            commands.add(command.strip())
+        for command in TICK_RE.findall(stripped):
+            commands.add(command.strip())
+    return commands, headings
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def write_text(path, text):
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    except OSError:
+        pass
+
+
+def delta_for(key, repo, fetched_record):
+    cache_dir = os.path.dirname(cache_path)
+    name = names.get(key, key)
+    entry = {
+        "name": name,
+        "readme": "skipped",
+        "release_notes": "skipped",
+        "commands_added": [],
+        "commands_removed": [],
+        "headings_added": [],
+        "headings_removed": [],
+    }
+    readme = readme_of(repo) if repo else None
+    if readme is not None:
+        path = os.path.join(cache_dir, f"{key}.README.md")
+        old = read_text(path)
+        new_commands, new_headings = surface(readme)
+        if old is None:
+            entry["readme"] = "baseline"
+        else:
+            old_commands, old_headings = surface(old)
+            entry["commands_added"] = sorted(new_commands - old_commands)
+            entry["commands_removed"] = sorted(old_commands - new_commands)
+            entry["headings_added"] = sorted(new_headings - old_headings)
+            entry["headings_removed"] = sorted(old_headings - new_headings)
+            entry["readme"] = "changed" if (
+                entry["commands_added"] or entry["commands_removed"]
+                or entry["headings_added"] or entry["headings_removed"]
+            ) else "unchanged"
+        write_text(path, readme)
+    notes = fetched_record.pop("release_body", "") if isinstance(fetched_record, dict) else ""
+    if notes:
+        path = os.path.join(cache_dir, f"{key}.release-notes.md")
+        old = read_text(path)
+        if old is None:
+            entry["release_notes"] = "baseline"
+        elif old.strip() != notes.strip():
+            entry["release_notes"] = "changed"
+            entry["release_excerpt"] = notes.strip()[:800]
+        else:
+            entry["release_notes"] = "unchanged"
+        write_text(path, notes)
+    return entry
+
 
 
 def norm(version):
@@ -185,6 +299,8 @@ cache = load_cache()
 age_hours = (now - float(cache.get("fetched_epoch") or 0)) / 3600.0 if cache else None
 used_cache = False
 results = {}
+delta = {}
+delta_path = ""
 
 if offline:
     if cache:
@@ -196,6 +312,32 @@ elif cache and age_hours is not None and age_hours < ttl_hours and not refresh:
 else:
     fetched = {key: evaluate(source, fetch_source(source)) for key, source in sources.items()}
     results = fetched
+    if not no_delta:
+        for key, source in sources.items():
+            delta[key] = delta_for(key, source.get("repo", ""), fetched.get(key) or {})
+        delta_path = os.path.join(os.path.dirname(cache_path), "delta.md")
+        lines = ["# 上游变更摘要", ""]
+        for key, entry in delta.items():
+            lines.append(f"## {entry['name']}（{sources[key].get('repo', '')}）")
+            lines.append(f"- README: {entry['readme']}")
+            for command in entry["commands_added"]:
+                lines.append(f"  + `{command}`")
+            for command in entry["commands_removed"]:
+                lines.append(f"  - `{command}`")
+            if entry["headings_added"]:
+                lines.append("- 新章节: " + "；".join(entry["headings_added"][:6]))
+            if entry["headings_removed"]:
+                lines.append("- 移除章节: " + "；".join(entry["headings_removed"][:6]))
+            lines.append(f"- Release notes: {entry['release_notes']}")
+            if entry.get("release_excerpt"):
+                lines.append("```text")
+                lines.extend(entry["release_excerpt"].splitlines()[:20])
+                lines.append("```")
+            lines.append("")
+        write_text(delta_path, "\n".join(lines).rstrip() + "\n")
+    for item in fetched.values():
+        if isinstance(item, dict):
+            item.pop("release_body", None)
     if any(item.get("status") != "undetermined" for item in fetched.values()):
         cache = {
             "schema": 1,
@@ -235,6 +377,9 @@ for key in drifted + undetermined:
         if label and label not in read_list:
             read_list.append(label)
 
+if delta_path:
+    read_list.insert(0, f"{delta_path}（变更摘要）")
+
 if want_json:
     payload = {
         "schema": 1,
@@ -252,6 +397,7 @@ if want_json:
         "sources": results,
         "drifted": drifted,
         "undetermined": undetermined,
+        "delta": {"report": delta_path, "sources": delta} if delta else None,
         "next": {
             "read": read_list,
             "update": "scripts/data/upstreams.json",
@@ -266,8 +412,8 @@ else:
     for key, item in results.items():
         label = names.get(key, key)
         mark = {"in-sync": "✅", "drift": "⚠️", "undetermined": "❓"}.get(item.get("status"), "❓")
-        delta = item.get("delta")
-        extra = f"（领先基线 {delta} 个版本）" if isinstance(delta, int) and delta > 0 else ""
+        delta_n = item.get("delta")
+        extra = f"（领先基线 {delta_n} 个版本）" if isinstance(delta_n, int) and delta_n > 0 else ""
         print(
             f"  {label:<12} 基线 {item.get('reference') or '?':<16} "
             f"最新 {item.get('latest') or '?':<18} "
@@ -282,6 +428,15 @@ else:
         print("  来源    : 无缓存（--offline）")
     else:
         print("  来源    : GitHub API（刚查询）")
+    if delta:
+        changed = [
+            entry["name"] for entry in delta.values()
+            if entry["readme"] == "changed" or entry["release_notes"] == "changed"
+        ]
+        summary = "、".join(changed) + " 有变化" if changed else "README / release notes 无变化"
+        print(f"  变更    : {summary}{f'（{delta_path}）' if delta_path else ''}")
+    elif used_cache:
+        print("  变更    : 使用缓存，未重新比对（--refresh 重新生成）")
 
     print("\n== NEXT ==")
     if status == "in-sync":

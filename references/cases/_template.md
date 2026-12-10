@@ -7,6 +7,7 @@ status: untested        # working | partial | broken | blocked | untested
 confidence: tested      # tested | community | official | stale
 last_verified: 2026-01-01
 environment: ""         # distro/kernel + Wine build + GPU + session
+wine_build: ""          # 运行时版本（如 11.10-240），support-matrix.py 用它比对基线
 upstream: ""            # 上游快照（evolve 自动填）：Neutron / Mud Hut / neutron-wine 版本 + 日期
 installer: ""           # MSI/NSIS/Adobe CC/mudhut/...
 prefix: ""              # path + filesystem

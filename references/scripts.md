@@ -6,14 +6,15 @@
 | `gate.sh` | 环境闸门：三态判决，写 `gate.json`（含 WoW64/noexec/lib32/CJK 检查） | `--prefix` `--installer` `--run-dir` `--wine` `--skip-32bit` |
 | `plan.sh` | 预检+案例匹配+资料检索 → `plan.json` | `--run-dir` `--app` `--installer` `--prefix` `--offline` |
 | `apply-plan.sh` | 执行计划（默认 dry-run、备份、幂等） | `--plan` `--prefix` `--apply --yes` `--only` `--skip` |
-| `patch.sh` | 补丁库：list/suggest/apply/undo/verify | `--id` `--prefix` `--gate` `--log` `--yes` |
+| `patch.sh` | 补丁库：list/suggest/apply/undo/verify；支持退役与适用范围 | `--id` `--prefix` `--gate` `--log` `--yes` `--allow-outdated` `--allow-retired` `--all` |
 | `verify-app.sh` | 自动冒烟：启动+采样+判定 → `baseline.json` | `--prefix` `--exe` `--launcher` `--wine` `--app-id` `--auto-fix` |
 | `deliver.sh` | 交付：启动器 + .desktop + 图标 + deliver.json | `--run-dir` `--app` `--prefix` `--exe` `--app-id` `--icon` `--skip` `--yes` |
 | `evolve.sh` | 一键沉淀：case+索引+eval+门禁+版本建议 | `--run-dir` `--app` `--slug` `--status` `--bump` `--dry-run` |
 | `snapshot-prefix.sh` | rsync 硬链接快照 / 恢复 | `--prefix` `--name` `--list` `--restore` `--keep` |
 | `match-case.py` | 按信号给历史 case 打分 | `--facts` `--app` `--symptom` `--top` `--json` |
 | `research-app.sh` | 本地 vendor/case 检索 + 指定 URL 抓取 | `--app` `--url` `--record` `--offline` |
-| `upstream-check.sh` | 核对 Neutron / Mud Hut / neutron-wine 快照是否落后上游（只读、带缓存） | `--offline` `--refresh` `--json` `--ttl-hours` `--stale-days` |
+| `upstream-check.sh` | 核对 Neutron / Mud Hut / neutron-wine 快照；生成 README / release notes 变更摘要 | `--offline` `--refresh` `--json` `--no-delta` `--ttl-hours` `--stale-days` |
+| `support-matrix.py` | 从 case 生成软件 × 运行时支持矩阵；`--check` 要求基线有证据 | `--json` `--check` `--fresh-days` |
 | `distill-check.py` | 知识上升提示（只读） | `--cases-dir` `--min-count` `--json` |
 | `metrics.py` | 统计 run-dir：阶段、判决、补丁、修复轮次 | `--runs-dir` `--last` `--json` |
 | `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告 | `--file` `--out` `--facts` `--plan` `--keep` |

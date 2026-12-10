@@ -67,11 +67,14 @@ python3 scripts/distill-check.py            # 退出码 1 = 有上升建议（�
 
 方法论不追版本；命令、支持矩阵、运行时状态要追。上游是 beta 时，一周可能好几个版本。
 
-- 每次 `scripts/upstream-check.sh` 报漂移：先重读它点名的章节，再重跑受影响 case，最后才更新 `scripts/data/upstreams.json` 的 `observed` / `tested_baseline` / `checked_at`。
+- 每次 `scripts/upstream-check.sh` 报漂移：先读它生成的变更摘要（README 命令面/release notes diff）和点名的章节，再重跑受影响 case，最后才更新 `scripts/data/upstreams.json` 的 `observed` / `tested_baseline` / `checked_at`。
 - `route.sh` / `plan.sh` 只读本地缓存提示，不联网、不停流程；`validate.sh` 永不联网。
-- `evolve.sh` 会把当时的 `upstream:` 快照写进 case frontmatter——以后能判断「这个结论是哪个运行时时代测的」。
+- `evolve.sh` 会把当时的 `upstream:` 快照和 `wine_build` 写进 case frontmatter——以后能判断「这个结论是哪个运行时时代测的」。
+- `scripts/support-matrix.py` 从 case 生成支持矩阵；`validate.sh` 强制 `tested_baseline` 至少有一个版本匹配、未过期的 `working|partial` case 作证据。
+- 补丁生命周期：`status: retired` + `applies_to.runtime_min/max`；超出范围的补丁默认拒绝，退役保留历史（`patching` §7）。
 - 基线只认实测：`tested_baseline` 必须来自跑通并验收过的运行时，不能把最新版当成已支持。
 - 不允许为了让检查变绿而改 `observed`；漂移是信息，不是错误。
+- GitHub Actions 每周跑一次漂移检查并开/更新 issue；它不自动改文档、推基线或升级 prefix。
 
 ## 评价指标
 

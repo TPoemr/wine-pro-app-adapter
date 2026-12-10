@@ -3,6 +3,24 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.9.0] - 2026-12-10
+
+**主题：让“支持”由证据驱动——支持矩阵、上游变更摘要、CI 漂移 issue、补丁退役。**
+
+### 新增
+
+- case frontmatter 增加 `wine_build`，`evolve.sh` 从实际环境自动填；`support-matrix.py` 据此生成“软件 × 运行时”矩阵，`--check` 要求 `tested_baseline` 至少有版本匹配、状态 `working|partial`、未过期的 case 作证据。
+- `validate.sh` 新增 7c：基线没有证据直接失败，防止“改个数字就宣布支持”。
+- `upstream-check.sh` 增加 README / release notes 比对：抽取上游命令面与章节，生成 `delta.md`（`--no-delta` 可关），漂移时连同变更摘要一起给出。
+- `.github/workflows/upstream.yml`：每周一自动跑漂移检查，漂移时开/更新 issue；不自动改文档、推基线或升级 prefix。
+- 补丁生命周期：`patches.json` 支持 `status: active|retired` 与 `applies_to.runtime_min/max`；`patch-engine` 超出范围默认拒绝，`patch.sh` 增加 `--allow-outdated` / `--allow-retired` / `--all`。
+- 文档：`patching` §7 退役流程、`tool-choice` / `evolution` 上游跟进补充，README/AGENTS/scripts.md/SKILL 同步。
+
+### 说明
+
+- 退役保留数据、不删补丁；`applies_to` 判不出运行时时只提示、不阻拦（undetermined）。
+- 支持矩阵与 baseline 证据都只读本地 case，不联网。
+
 ## [2.8.0] - 2026-12-10
 
 **主题：上游事实跟进——把 Neutron / Mud Hut 的易变事实变成可检测的漂移，而不是手工追版。**

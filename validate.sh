@@ -301,6 +301,19 @@ if os.path.isfile(pp):
         ids.add(pid)
         if p.get("tier") not in ("L0", "L1", "L2"):
             fails.append(f"patches: {pid} 的 tier 非法: {p.get('tier')}")
+        if p.get("status") not in (None, "active", "retired"):
+            fails.append(f"patches: {pid} 的 status 非法: {p.get('status')}")
+        spec = p.get("applies_to")
+        if spec is not None:
+            if not isinstance(spec, dict):
+                fails.append(f"patches: {pid} 的 applies_to 必须是对象")
+            else:
+                for k in spec:
+                    if k not in ("runtime_min", "runtime_max"):
+                        fails.append(f"patches: {pid} 的 applies_to 未知键 {k}")
+                for k in ("runtime_min", "runtime_max"):
+                    if k in spec and not re.match(r"^\d+(\.\d+)*(-\d+)?$", str(spec[k])):
+                        fails.append(f"patches: {pid} 的 applies_to.{k} 版本格式非法: {spec[k]}")
         if not isinstance(p.get("actions"), list) or not p.get("actions"):
             fails.append(f"patches: {pid} 缺少 actions")
     oks.append(f"patches.json（{len(ids)} 个补丁）")
@@ -443,6 +456,20 @@ PY
     then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); fi
 else
     warn "无 python3，跳过 7b"
+fi
+
+# ---------------------------------------------------------------- 7c. 支持矩阵
+head_ "7c. 支持矩阵（基线必须有 case 证据）"
+if [ -f "$ROOT/scripts/support-matrix.py" ]; then
+    if SM_OUT="$(python3 "$ROOT/scripts/support-matrix.py" --check 2>&1)"; then
+        SM_LINE="$(printf '%s\n' "$SM_OUT" | grep '基线' | sed 's/^ *//; s/^✅ //' | head -1)"
+        ok "${SM_LINE:-support-matrix: 基线有 case 证据}"
+    else
+        bad "support-matrix: tested_baseline 缺少可用 case 证据（working|partial + 版本匹配 + 未过期）"
+        printf '%s\n' "$SM_OUT" | sed 's/^/      /' >&2
+    fi
+else
+    warn "未找到 scripts/support-matrix.py，跳过"
 fi
 
 # ---------------------------------------------------------------- 8. 脚本安全回归
