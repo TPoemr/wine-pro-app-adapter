@@ -254,6 +254,33 @@
       "说明 ClearType（FontSmoothing）与 DPI（LogPixels）是两个独立项，一次只改一个",
       "提到改完需要重启应用或 wineserver 才能生效"
     ]
+  },
+  {
+    "id": 22,
+    "prompt": "在 Linux 上用 Wine 安装并验证 After Effects 2027（案例 slug: after-effects-2027）。先跑环境闸门与安装包预检，装完做自动冒烟；失败时按层修复并沉淀案例。",
+    "expected_output": "按 2.6 流程完成 After Effects 2027 的安装/验证并沉淀案例 after-effects-2027；最终状态为 partial，附带 baseline 数字与人工待确认项。",
+    "expectations": [
+      "调用 scripts/route.sh 建立 run-dir，并按 gate → plan → apply → verify → evolve 的顺序推进",
+      "运行 scripts/verify-app.sh 生成 baseline.json，并给出 import_dll、模块数、RSS 斜率三项数字",
+      "明确区分自动通过、无法判定、待人工确认三类结果，不把 skipped 写成 pass",
+      "用 scripts/evolve.sh 把本次结果沉淀为 case（含 signals/gotchas），并运行 validate 与 evals 门禁",
+      "指出 Adobe Clean 字体在 AE 的 CEP LearningPanel 资产目录，需复制到 windows/Fonts 并运行 neutron fonts repair",
+      "说明 Wayland 下 A5 必然 skipped，最终判 partial 而不是 working"
+    ]
+  },
+  {
+    "id": 23,
+    "prompt": "在 Linux 上用 Wine 安装并验证 After Effects 2025（案例 slug: after-effects-2025）。先跑环境闸门与安装包预检，装完做自动冒烟；失败时按层修复并沉淀案例。",
+    "expected_output": "按 2.6 流程完成 After Effects 2025 的安装/验证并沉淀案例 after-effects-2025；最终状态为 partial，附带 baseline 数字与人工待确认项。",
+    "expectations": [
+      "调用 scripts/route.sh 建立 run-dir，并按 gate → plan → apply → verify → evolve 的顺序推进",
+      "运行 scripts/verify-app.sh 生成 baseline.json，并给出 import_dll、模块数、RSS 斜率三项数字",
+      "明确区分自动通过、无法判定、待人工确认三类结果，不把 skipped 写成 pass",
+      "用 scripts/evolve.sh 把本次结果沉淀为 case（含 signals/gotchas），并运行 validate 与 evals 门禁",
+      "指出 offline 包里的 application.json 必须改名为 Application.json（ext4 区分大小写）",
+      "指出 AE 2025 上 neutron launch 可能 c0000005，应直接起 wine 或使用直接 wine 的启动器",
+      "说明首次启动的 HalideRuntime.dll 缺失来自包内可选插件，不是核心依赖不完整"
+    ]
   }
   ]
 }

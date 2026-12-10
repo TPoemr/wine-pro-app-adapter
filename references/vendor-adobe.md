@@ -44,6 +44,7 @@
   - [6.6 ★ Neutron 生成的 `.desktop`：菜单里没有 / 点了没反应的两个根因](#66--neutron-生成的-desktop菜单里没有--点了没反应的两个根因)
   - [6.7 没有截图工具时怎么验收（本次实际做法）](#67-没有截图工具时怎么验收本次实际做法)
   - [6.8 授权与边界](#68-授权与边界)
+  - [6.9 After Effects 实测：2025 离线 / 2027 下载](#69-after-effects-实测2025-离线--2027-下载)
 - [7. 资料来源](#7-资料来源)
 
 ---
@@ -622,6 +623,47 @@ err:heap:neutron_heap_base_guard neutron-heap-guard: gate NEUTRON_HEAP_BASE_GUAR
 - 第三方分发包常带 `products/UNPP`（未授权弹窗屏蔽工具）。**不使用** —— 它绕过厂商授权措施，不在本 skill 范围。
 - 正路：在 App 内用 Adobe 账号登录激活。mudhut 会把这一步显式标成 `deferred: ['licensing/activation (inside the Adobe app)']`，**不是失败**。
 - 官方立场不变：Adobe 不为 Wine 提供任何兼容承诺（§1.4），能装上不等于有稳定性保证。
+
+### 6.9 After Effects 实测：2025 离线 / 2027 下载
+
+【本项目实测】2026-12-11，Neutron beta.45 / Mud Hut 0.3.13 / neutron-wine 11.10-240，
+Arch 7.3.7 + Wayland + GTX 1650，13 GiB RAM。两个版本都装成，状态均为 `partial`（激活待登录）。
+完整记录见 `cases/after-effects-2027.md`、`cases/after-effects-2025.md`。
+
+| 项 | AE 2027 | AE 2025 |
+|---|---|---|
+| 安装 | `mudhut --method download --version 27`（27.0.0.78，下载 2.86 GiB） | `--method offline --source <ESD 目录>`（25.6.0.101） |
+| manifest | 无需处理 | `products/*/application.json` 必须改成 `Application.json`（见 §6.2） |
+| prefix | 约 12 GB | 约 11 GB |
+| 启动 | `neutron launch` 正常 | `neutron launch` 在窗口创建阶段 `c0000005`，**直接起 wine 稳定** |
+
+**Adobe Clean 字体缺失（两版都有，必须手工补）。** AE 把字体放在 CEP 资产目录：
+
+```text
+Program Files/Adobe/Adobe After Effects <版本>/Support Files/
+  com.adobe.LABOR.LearningPanel/panel/assets/assets/AdobeClean-*.otf
+```
+
+Neutron 的 `seed_adobe_clean` 只扫 `Program Files/Adobe` 下 4 层并跳过 CEP 资产，找不到它，
+`neutron doctor` 报 `font-replacements` PROBLEM（16 条替换指向不存在的家族，Photoshop 系会
+启动死锁）。修法：把 7 个 OTF 去掉哈希后缀复制到 `windows/Fonts`，再
+`neutron fonts repair --prefix <P>`；doctor 变 `fonts: GOOD`、37 个字体文件注册。
+
+**`neutron launch` 的版本差异。** AE 2027 经 `neutron launch` 启动正常；AE 2025 在同一
+prefix/运行时下会在主窗口从 SUBSURFACE 提升为 TOPLEVEL 之后抛 `c0000005`
+（日志紧邻 `GPU Warning: GPU3 failed`），复现两次，而直接
+`wine AfterFX.exe` 稳定。处置：AE 2025 的启动器绕过 launch，直接设
+`WINEPREFIX` + `NEUTRON_WAYLAND_APP_ID=neutron-aftereffects-ae2025` 起 neutron-wine；
+DPI 仍读 prefix 的 `LogPixels=120`，不受影响。
+
+**内存与登录。** 13 GiB 低于 AE 2025/2027 的最低 16 GiB（推荐 32 GiB），首次启动弹
+“系统兼容性报告：memory”，点“继续处理已知问题”。空项目 RSS：2027 约 4.5 GB 持平，
+2025 约 4.8→5.3 GB 后持平。登录窗口是应用内嵌浏览器，可直接输入邮箱——与 AutoCAD 2026
+的 `clic://` 不同，**不要**把 AE 的登录交给宿主浏览器。
+
+**验收要点。** 自动项在 Wayland 下 A5 必然 skipped，判决为 `partial` 而非 `auto-pass`；
+`neutron launch` 会 detach，自动采样要直接起 wine 才能看到 AfterFX。脚本化 M1/M2 可用
+`AfterFX.exe -r script.jsx`：建合成/图层并保存 `.aep`，关闭后重开可验证往返。
 
 ---
 

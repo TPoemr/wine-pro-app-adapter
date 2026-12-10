@@ -176,6 +176,16 @@
     "query": "帮我把 PPT 转成 PDF",
     "should_trigger": false,
     "reason": "普通办公文件转换，不是 Wine 软件适配"
+  },
+  {
+    "query": "帮我在 Linux 上把 After Effects 2027 装好并验证能用（参考案例 after-effects-2027）",
+    "should_trigger": true,
+    "reason": "已有实测案例 after-effects-2027，应走 2.6 的 gate→plan→verify 流程"
+  },
+  {
+    "query": "帮我在 Linux 上把 After Effects 2025 装好并验证能用（参考案例 after-effects-2025）",
+    "should_trigger": true,
+    "reason": "已有实测案例 after-effects-2025，应走 2.6 的 gate→plan→verify 流程"
   }
   ]
 }

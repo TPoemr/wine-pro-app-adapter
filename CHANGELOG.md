@@ -3,6 +3,18 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.11.0] - 2026-12-11
+
+### 新增
+
+- `cases/after-effects-2027.md` / `cases/after-effects-2025.md`：两版 AE 的实测记录（partial）。
+  2027 走 mudhut `--method download`（27.0.0.78）；2025 走 `--method offline`（25.6.0.101），
+  包含 manifest 大小写、Adobe Clean 字体、启动方式差异与验收数据。
+- `vendor-adobe.md` §6.9：After Effects 实测汇总——Adobe Clean 在 CEP 资产目录、
+  `neutron launch` 在 AE 2025 上 `c0000005`（改用直接起 wine）、内存与登录边界。
+- `evals/evals.json` 场景 22/23 与 4 条触发样本：覆盖两版 AE 的安装/验收流程，
+  并加入字体、manifest、启动崩溃、可选插件依赖四条负向断言。
+
 ## [2.10.4] - 2026-12-11
 
 ### 新增
