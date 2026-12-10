@@ -124,6 +124,7 @@ PY
 
 NRUN=$(awk -F'\t' '$2!="manual" && $3=="pending"{n++} END{print n+0}' "$STEPS")
 NMAN=$(awk -F'\t' '$2=="manual" || $3!="pending"{n++} END{print n+0}' "$STEPS")
+NMANUAL=$(awk -F'\t' '$3=="manual"{n++} END{print n+0}' "$STEPS")
 wpa_note "可执行  : $NRUN 条"
 wpa_note "仅提示  : $NMAN 条（人工项 / 已跳过）"
 
@@ -193,11 +194,25 @@ with open(tmp, "w", encoding="utf-8") as fh:
     fh.write("\n")
 os.replace(tmp, path)
 PY
-    wpa_next \
-        "确认清单无误后执行：scripts/apply-plan.sh --plan \"$PLAN\" --prefix \"$PREFIX_ABS\" --apply --yes" \
-        "references/patching.md §3 安全流程 / §5 回滚矩阵" \
-        "退出码 3=blocker 或需要确认；1=某步失败 → 用 apply.json 定位，必要时快照回滚" \
-        "不看 dry-run 直接 --apply / 未备份就写 prefix"
+    if [ "$NRUN" -eq 0 ] && [ "$NMANUAL" -gt 0 ]; then
+        wpa_next \
+            "0 条可执行：按上面 manual 项逐条手工执行（ODIS/CER/DDA 不会被 apply-plan 执行）；完成后跑 verify-app.sh" \
+            "$PLAN 的 manual 项、命中 case（如 references/cases/autocad-2026.md）" \
+            "手工项失败 → 按 case/厂商文档止损并记录，不要改成 pending 硬自动跑" \
+            "对空计划 --apply --yes / 把 manual 当自动步骤"
+    elif [ "$NRUN" -eq 0 ]; then
+        wpa_next \
+            "0 条可执行（全部已跳过）：直接跑 verify-app.sh，不要重复安装" \
+            "references/acceptance.md §自动项 / §人工项" \
+            "verify 失败 → 按 failed_layers 人工排查" \
+            "对空计划 --apply --yes / 重复安装"
+    else
+        wpa_next \
+            "确认清单无误后执行：scripts/apply-plan.sh --plan \"$PLAN\" --prefix \"$PREFIX_ABS\" --apply --yes" \
+            "references/patching.md §3 安全流程 / §5 回滚矩阵" \
+            "退出码 3=blocker 或需要确认；1=某步失败 → 用 apply.json 定位，必要时快照回滚" \
+            "不看 dry-run 直接 --apply / 未备份就写 prefix"
+    fi
     dump_json
     exit 0
 fi

@@ -3,6 +3,14 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.10.2] - 2026-12-11
+
+### 修正
+
+- `apply-plan.sh` 的 dry-run：0 条可执行但有 manual 项时，不再提示 `--apply --yes`，
+  改为指向手工清单；全部跳过时指向 `verify-app.sh`，避免对空计划执行。
+- 手工项计数改为按 `status=manual`，与 plan-engine 的产物一致。
+
 ## [2.10.1] - 2026-12-11
 
 ### 修正
