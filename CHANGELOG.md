@@ -3,6 +3,13 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.9.1] - 2026-12-10
+
+### 修正
+
+- CI 生成的漂移 issue 不再包含 runner 本地路径（`/home/runner/.../delta.md`）；摘要内容仍然内嵌。
+- 首次运行且 delta 全为 `baseline` 时，issue 会注明“已建立上游 README / release notes 基线，下次起才有 diff”。
+
 ## [2.9.0] - 2026-12-10
 
 **主题：让“支持”由证据驱动——支持矩阵、上游变更摘要、CI 漂移 issue、补丁退役。**

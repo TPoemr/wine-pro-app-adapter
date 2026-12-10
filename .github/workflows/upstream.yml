@@ -77,10 +77,17 @@ jobs:
                   f"{item.get('latest') or '?'} | {item.get('status')} |"
               )
           read = (data.get("next") or {}).get("read") or []
+          read = [item for item in read if not item.startswith("/")]
           if read:
               lines += ["", "### 该读 / 该重跑", ""]
               lines += [f"- {item}" for item in read]
-          report = (data.get("delta") or {}).get("report") if data.get("delta") else ""
+          delta = data.get("delta") or {}
+          report = delta.get("report") if delta else ""
+          if delta and all(
+              value.get("readme") == "baseline"
+              for value in (delta.get("sources") or {}).values()
+          ):
+              lines += ["", "> 首次运行：已建立上游 README / release notes 基线，下次起才有 diff。"]
           if report:
               try:
                   excerpt = open(report, encoding="utf-8").read()[:4000]
