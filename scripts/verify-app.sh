@@ -4,7 +4,7 @@
 # 用法：
 #   verify-app.sh --prefix <prefix> --exe <exe> [--launcher <命令串>] [--run-dir <目录>]
 #                 [--wine <wine可执行文件>] [--env-file <env.sh>]
-#                 [--samples 5] [--interval 5] [--timeout 120] [--out baseline.json]
+#                 [--samples 12] [--interval 5] [--timeout 120] [--out baseline.json]
 #                 [--app-id <id>] [--no-nobus] [--keep] [--json]
 #                 [--auto-fix] [--max-rounds 3]
 #
@@ -35,7 +35,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 PREFIX=""; EXE=""; LAUNCHER=""; RUN_DIR=""; OUT=""; APP_ID=""; WINE_OPT=""; ENV_FILE=""
-SAMPLES=5; INTERVAL=5; TIMEOUT=120
+SAMPLES=12; INTERVAL=5; TIMEOUT=120
 NOBUS=0; KEEP=0; JSON=0; AUTO_FIX=0; MAX_ROUNDS=3; NO_AUTOFIX_FLAG=0
 
 usage() { sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
@@ -247,7 +247,9 @@ mx = sum(xs) / n
 my = sum(ys) / n
 den = sum((x - mx) ** 2 for x in xs)
 slope_s = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den if den else 0.0
-slope = slope_s * float(sys.argv[2])
+# xs 是采样序号，不是秒：slope_s 的单位是 MiB/采样点，换算成 MiB/s 要除以采样间隔。
+# （旧版误乘 INTERVAL，启动期把 70 MiB/s 报成 1800 MiB/s。）
+slope = slope_s / float(sys.argv[2])
 diffs = [b - a for a, b in zip(ys, ys[1:])]
 ups = sum(1 for d in diffs if d >= 0)
 strict_up = all(d > 1.0 for d in diffs)

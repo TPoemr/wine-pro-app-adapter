@@ -3,6 +3,14 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.9.2] - 2026-12-10
+
+### 修正
+
+- `verify-app.sh` A3 RSS 斜率单位：`xs` 是采样序号，斜率是 MiB/采样点；旧版误乘采样间隔，把约 73 MiB/s 的启动期报成 1824 MiB/s。现改为除以间隔。
+- 默认采样从 5×5s（约 25s）改为 **12×5s（约 60s）**：AutoCAD + WebView2 这类长启动应用先爬坡再进平台，25s 窗口会把启动加载误判成泄漏；60s 后平台期不再满足“单调上升”，判 partial 而不是 fail。
+- 保留 `--samples` / `--interval` 可覆盖；短启动应用仍可显式用 5×5s。
+
 ## [2.9.1] - 2026-12-10
 
 ### 修正
