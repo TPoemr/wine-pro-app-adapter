@@ -3,6 +3,13 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.11.1] - 2026-12-11
+
+### 修正
+
+- `validate.sh` 在安装副本（没有 `install.sh`）里运行时，不再把第 10 节
+  install.sh 目标回归误报为失败；安装模式改为跳过并提示。
+
 ## [2.11.0] - 2026-12-11
 
 ### 新增

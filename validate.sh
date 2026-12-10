@@ -527,21 +527,25 @@ fi
 
 # ---------------------------------------------------------------- 10. install targets
 head_ "10. install.sh 目标回归"
-if "$ROOT/install.sh" --list 2>/dev/null | grep -q 'qoder'; then
-    ok "install.sh --list 包含 qoder"
-else
-    bad "install.sh --list 缺少 qoder"
-fi
-AG_TMP=$(mktemp -d 2>/dev/null) || AG_TMP=""
-if [ -n "$AG_TMP" ]; then
-    if "$ROOT/install.sh" --agent agentsmd "$AG_TMP" >/dev/null 2>&1 && [ -f "$AG_TMP/AGENTS.md" ]; then
-        ok "install.sh --agent agentsmd <dir> 写到目标目录"
+if [ "$REPO_MODE" -eq 1 ]; then
+    if "$ROOT/install.sh" --list 2>/dev/null | grep -q 'qoder'; then
+        ok "install.sh --list 包含 qoder"
     else
-        bad "install.sh --agent agentsmd <dir> 未写到目标目录"
+        bad "install.sh --list 缺少 qoder"
     fi
-    rm -rf "$AG_TMP" 2>/dev/null || true
+    AG_TMP=$(mktemp -d 2>/dev/null) || AG_TMP=""
+    if [ -n "$AG_TMP" ]; then
+        if "$ROOT/install.sh" --agent agentsmd "$AG_TMP" >/dev/null 2>&1 && [ -f "$AG_TMP/AGENTS.md" ]; then
+            ok "install.sh --agent agentsmd <dir> 写到目标目录"
+        else
+            bad "install.sh --agent agentsmd <dir> 未写到目标目录"
+        fi
+        rm -rf "$AG_TMP" 2>/dev/null || true
+    else
+        warn "无法创建临时目录，跳过 agentsmd 目标回归"
+    fi
 else
-    warn "无法创建临时目录，跳过 agentsmd 目标回归"
+    warn "安装模式（无 install.sh）：跳过 install.sh 目标回归"
 fi
 
 # ---------------------------------------------------------------- 11. cases index
