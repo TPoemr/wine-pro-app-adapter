@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "checked_at": "2026-12-10",
+  "sources": {
+    "neutron": {
+      "repo": "Nico-LaFoucate/Neutron",
+      "observed": "v1.0.0-beta.49",
+      "observed_kind": "tag",
+      "note": "releases/latest 可能仍是上一个 beta；beta.49 是测试 tag，上游要求暂缓 neutron update"
+    },
+    "mudhut": {
+      "repo": "Nico-LaFoucate/Mud-Hut",
+      "observed": "v0.3.13",
+      "observed_kind": "release"
+    },
+    "neutron_wine": {
+      "repo": "Nico-LaFoucate/neutron-wine",
+      "observed": "v11.10-246",
+      "observed_kind": "release",
+      "tested_baseline": "11.10-240",
+      "note": "tested_baseline 是 skill 实际验收过的运行时，不是最新版"
+    }
+  },
+  "impacts": {
+    "neutron": [
+      {"doc": "references/tool-choice.md", "section": "Neutron 运行时与 CLI"},
+      {"doc": "references/vendor-adobe.md", "section": "6.4"}
+    ],
+    "mudhut": [
+      {"doc": "references/vendor-adobe.md", "section": "6.4"},
+      {"doc": "references/tool-choice.md", "section": "Neutron 运行时与 CLI"}
+    ],
+    "neutron_wine": [
+      {"doc": "references/compatibility.md", "section": "4.1"},
+      {"doc": "SKILL.md", "section": "compatibility / 阶段 1.2"},
+      {"doc": "references/cases/audition-2025.md", "case": true}
+    ]
+  }
+}

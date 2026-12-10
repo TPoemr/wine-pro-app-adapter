@@ -13,6 +13,7 @@
 | `snapshot-prefix.sh` | rsync 硬链接快照 / 恢复 | `--prefix` `--name` `--list` `--restore` `--keep` |
 | `match-case.py` | 按信号给历史 case 打分 | `--facts` `--app` `--symptom` `--top` `--json` |
 | `research-app.sh` | 本地 vendor/case 检索 + 指定 URL 抓取 | `--app` `--url` `--record` `--offline` |
+| `upstream-check.sh` | 核对 Neutron / Mud Hut / neutron-wine 快照是否落后上游（只读、带缓存） | `--offline` `--refresh` `--json` `--ttl-hours` `--stale-days` |
 | `distill-check.py` | 知识上升提示（只读） | `--cases-dir` `--min-count` `--json` |
 | `metrics.py` | 统计 run-dir：阶段、判决、补丁、修复轮次 | `--runs-dir` `--last` `--json` |
 | `analyze-installer.sh` | 安装前预检：解包+依赖分析+风险报告 | `--file` `--out` `--facts` `--plan` `--keep` |
@@ -39,6 +40,7 @@
 | `scripts/data/plan-rules.json` | 导入表/安装器类型 → 确定性动作（script/winetricks/manual/blocker） |
 | `scripts/data/patches.json` | 经验补丁库（L0/L1/L2、副作用、undo、触发条件） |
 | `scripts/data/error-signatures.json` | 日志/症状/gate 告警 → 层/处置建议（`patch.sh suggest` 直接消费） |
+| `scripts/data/upstreams.json` | 上游事实快照：观察版本、验证基线、受影响文档（`upstream-check.sh` 消费，route/plan 只读缓存） |
 
 改这些文件后必须跑 `./validate.sh`（schema、id 唯一、动作类型合法、引用的脚本存在）。
 

@@ -34,6 +34,15 @@ Neutron 不只是一个 Wine 运行时：`neutron` 本身管理 prefix、程序�
 ★ **beta 通道移动很快**：测试构建期间 `neutron update` 可能把你降级回上一个正式版（例如 beta.49 时上游明确要求先别 update）。升级前用 `neutron runtime list` 确认当前版本；要固定就 `neutron runtime install --version <v>`。
 ★ **X11 仍是 Experimental**：官方正式支持 Wayland；beta.46/47 起在持续修 X11 窗口。本 skill 的实测结论只在 Wayland 成立，X11 需自行重跑验收。
 
+### 上游跟进（2.8）
+
+Neutron 的事实（命令、安装方法、运行时版本、X11 状态）有保质期，文档不能靠手工追：
+
+- `scripts/upstream-check.sh` 只读核对 3 个仓库的 latest release/tag；12h 缓存，支持 `--offline` / `--refresh` / `--json`。
+- 漂移时按输出重读 `vendor-adobe` §6.4、`compatibility` §4.1，并重跑受影响 case；确认行为后才更新 `scripts/data/upstreams.json`。
+- `route.sh` / `plan.sh` 只读缓存：缓存超过 7 天或检测到漂移会提示；`validate.sh` 永不联网。
+- **基线只认实测**：`tested_baseline` 必须来自跑通并验收过的运行时，不能把 `observed`（最新版）当成已支持。
+
 ## 工具对照
 
 | 工具 | 适合 | 优点 | 注意 |

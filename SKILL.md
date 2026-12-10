@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240; pin with `neutron runtime list`, beta channel moves fast; Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.7.1"
+  version: "2.8.0"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -87,6 +87,7 @@ scripts/apply-plan.sh --plan <run-dir>/plan.json --prefix <P>   # 默认 dry-run
 2. **厂商专项**：`references/` 下四份 vendor 文档 —— 官方立场、评级现状、已知 workaround、典型 bug。
 3. **版本矩阵** `references/compatibility.md` 查已知回归；**Bug Tracker**（https://bugs.winehq.org）搜软件名。
 4. **可行性判断**：官方明确不支持（如 Autodesk 声明 Wine 不在支持范围）仍可尝试，但要如实告知无稳定性保证。
+5. **上游变化**：用 Neutron/Mud Hut 时先跑 `scripts/upstream-check.sh`（12h 缓存，只读）；`route`/`plan` 会读缓存提示漂移，漂移时按输出重读章节、重跑 case。
 
 **厂商文档未覆盖的产品**（如同属达索的 SolidWorks）：只复用跨软件通用项（虚拟桌面、UCRT 三件套、DLL 大小写、Wayland app_id、wine-nobus、内存上限）；**产品专属 workaround 不可套用**（如 CATIA 的 `ClientSideGraphics=N`），专属结论回 AppDB / Bugzilla 现查。
 
@@ -188,7 +189,7 @@ Neutron prefix 额外跑 `neutron doctor --prefix <P>`（`--json` 可并入 base
 ## 脚本速查
 
 完整表见 `references/scripts.md`；判读规则见脚本顶部注释和 `references/diagnostics.md`。
-流程类用 `route.sh` / `gate.sh` / `plan.sh` / `apply-plan.sh` / `verify-app.sh` / `evolve.sh`；
+流程类用 `route.sh` / `gate.sh` / `plan.sh` / `apply-plan.sh` / `verify-app.sh` / `evolve.sh` / `upstream-check.sh`；
 处置类用 `install-ucrt-fwd.sh` / `fix-dll-case.sh` / `patch.sh` / `diag-*` / `wine-nobus.sh`。
 
 ## 参考文档

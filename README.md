@@ -41,6 +41,7 @@
 
 ```bash
 scripts/route.sh   --app "<名称>" --installer <包> --prefix <P>   # 建 run-dir，打印唯一 NEXT
+scripts/upstream-check.sh                                          # 核对 Neutron/Mud Hut 是否落后上游（只读）
 scripts/gate.sh    --prefix <P> --installer <包> --run-dir <run>  # 三态闸门 → gate.json
 scripts/plan.sh    --run-dir <run> --app "<名称>" --installer <包> --prefix <P>
 scripts/apply-plan.sh --plan <run>/plan.json --prefix <P>          # 默认 dry-run
@@ -149,7 +150,7 @@ Skill 的入口是 [`SKILL.md`](SKILL.md)，设计为渐进式加载：
    - `glossary.md`：术语表（prefix/WINEARCH/WoW64/DWM/命中测试/app_id/native vs builtin…）
    - `compatibility.md`：版本矩阵（Wine × 软件 × 评级、已知回归、升级检查步骤）
    - `vendor-*.md`：Autodesk / Adobe / Dassault / OriginLab 四家专项知识
-3. **scripts/**——11 个可直接执行的通用化脚本 + 案例索引生成器，无需加载进上下文。
+3. **scripts/**——22 个可直接执行的通用化脚本 + 案例索引生成器，无需加载进上下文。
 
 **给 Agent 的关键提示**：references/ 中的论断用【官方】【AppDB】【社区】【本项目实测】四级标注。【官方】可直接依赖；【社区】和【本项目实测】是"可尝试的配方"而非保证，跨软件复用时必须谨慎。
 
@@ -202,6 +203,7 @@ wine-pro-app-adapter/
     ├── diag-window-click.sh        # 窗口点击命中
     ├── new-app-launcher.sh         # 启动器骨架
     ├── new-case.sh                 # 新建实测案例
+    ├── upstream-check.sh           # 上游事实漂移检查
     └── case-index.py               # 生成/校验 cases 索引
 ```
 
@@ -218,6 +220,7 @@ wine-pro-app-adapter/
 | `diag-thread-stack.sh` | 卡死时抓每个线程的 wchan/syscall/state，区分自旋与锁等待 | `--process Origin64.exe --twice` |
 | `diag-window-click.sh` | 抓 `WM_SYSCOMMAND`/`handle_nc_hit_test`，定位还原按钮命不中 | `--prefix --exe --vdesk 名字,WxH` |
 | `new-app-launcher.sh` | 生成含五层关卡实现的新软件启动器 | `--name --prefix --exe --vdesk WxH --arch` |
+| `upstream-check.sh` | 核对 Neutron / Mud Hut / neutron-wine 快照是否落后上游；漂移时给出该重读/重跑的清单 | `--refresh` / `--offline` / `--json` |
 | `probe-32bit.sh` | 32 位能力实跑探针（唯一可信判据） | `--wine --prefix --timeout` |
 | `new-case.sh` | 从模板新建实测案例 | `--app "<名称>" --slug <slug>` |
 | `case-index.py` | 生成/校验 `cases/README.md` 索引 | `--write` / `--check` / `--strict` |

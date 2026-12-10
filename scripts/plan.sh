@@ -60,6 +60,7 @@ wpa_note "run-dir : $RUN_DIR"
 wpa_note "软件    : $APP"
 wpa_note "prefix  : $PREFIX"
 [ -n "$INSTALLER" ] && wpa_note "安装包  : $INSTALLER"
+wpa_upstream_notice
 
 # ---------------------------------------------------------------- 0. 闸门必须先过
 GATE="$RUN_DIR/gate.json"

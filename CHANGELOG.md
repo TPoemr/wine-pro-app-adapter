@@ -3,6 +3,23 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.8.0] - 2026-12-10
+
+**主题：上游事实跟进——把 Neutron / Mud Hut 的易变事实变成可检测的漂移，而不是手工追版。**
+
+### 新增
+
+- `scripts/data/upstreams.json`：上游快照（Neutron beta.49 / Mud Hut 0.3.13 / neutron-wine 246；验证基线 240），含受影响文档与 case 映射。
+- `scripts/upstream-check.sh`：只读核对 GitHub latest release/tag；12h 缓存、`--offline` / `--refresh` / `--json`、三态退出码；漂移时打印该重读章节与该重跑 case。支持用 `GITHUB_TOKEN` 规避匿名限流。
+- `route.sh` / `plan.sh` 只读缓存提示：无缓存、超过 7 天未核对或漂移时警告，不阻塞流程。
+- `evolve.sh` 生成的 case 增加 `upstream:` frontmatter，记录当时的 Neutron / Mud Hut / neutron-wine 快照。
+- `tool-choice.md`「上游跟进」、`evolution.md`「上游事实跟进」；README / AGENTS / `scripts.md` 同步。
+
+### 说明
+
+- `validate.sh` 增加 `upstreams.json` 结构校验；仍永不联网。
+- 首次运行即报 `neutron-wine` 基线 240 → 上游 246（领先 6 个版本）：这是预期结果——漂移是信息，不是错误。
+
 ## [2.7.1] - 2026-12-10
 
 **主题：对齐 Neutron 当前工具链——修正 Mud Hut 定位，补齐安装/升级路径与文档计数。**

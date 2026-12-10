@@ -78,6 +78,23 @@ def iso_now():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def upstream_snapshot():
+    """当前上游事实快照，写进 case frontmatter，标明结论属于哪个运行时时代。"""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    data = read_json(os.path.join(root, "scripts", "data", "upstreams.json"))
+    if not isinstance(data, dict):
+        return ""
+    labels = {"neutron": "Neutron", "mudhut": "Mud Hut", "neutron_wine": "neutron-wine"}
+    bits = []
+    for key in ("neutron", "mudhut", "neutron_wine"):
+        source = (data.get("sources") or {}).get(key) or {}
+        version = source.get("tested_baseline") or source.get("observed")
+        if version:
+            bits.append(f"{labels[key]} {version}")
+    checked = data.get("checked_at")
+    return f"{' / '.join(bits)}（快照 {checked}）" if bits and checked else " / ".join(bits)
+
+
 def clean(text):
     text = HOME_RE.sub("~", text or "")
     return text
@@ -282,6 +299,7 @@ def build_case(existing, app, slug, status, run_dir, docs, now):
     fs = (gate.get("prefix_state") or {}).get("fs") or ""
     environment = " / ".join(x for x in [env.get("kernel"), env.get("wine"), env.get("session"),
                                          (f"prefix {fs}" if fs else "")] if x)
+    upstream = upstream_snapshot()
     updates = {
         "app": quote(app),
         "slug": quote(slug),
@@ -289,6 +307,7 @@ def build_case(existing, app, slug, status, run_dir, docs, now):
         "confidence": "tested",
         "last_verified": date,
         "environment": quote(environment) if environment else None,
+        "upstream": quote(upstream) if upstream else None,
         "installer": quote(plan.get("installer") or "") if plan.get("installer") else None,
         "prefix": quote(plan.get("prefix") or (docs["baseline"].get("app") or {}).get("prefix") or "") or None,
         "signals": build_signals(docs, status),
@@ -317,6 +336,7 @@ def build_case(existing, app, slug, status, run_dir, docs, now):
             "confidence: tested\n"
             f"last_verified: {date}\n"
             f"environment: {updates['environment'] or ''}\n"
+            f"upstream: {updates['upstream'] or ''}\n"
             f"installer: {updates['installer'] or ''}\n"
             f"prefix: {updates['prefix'] or ''}\n"
             "signals:\n" + list_fm(updates["signals"]) + "\n"

@@ -7,6 +7,7 @@ status: untested        # working | partial | broken | blocked | untested
 confidence: tested      # tested | community | official | stale
 last_verified: 2026-01-01
 environment: ""         # distro/kernel + Wine build + GPU + session
+upstream: ""            # 上游快照（evolve 自动填）：Neutron / Mud Hut / neutron-wine 版本 + 日期
 installer: ""           # MSI/NSIS/Adobe CC/mudhut/...
 prefix: ""              # path + filesystem
 signals:                # 供 match-case.py 按信号匹配

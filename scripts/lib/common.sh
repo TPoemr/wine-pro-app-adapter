@@ -122,6 +122,46 @@ wpa_forbidden_note() {
     printf 'wineboot -u / sudo / 杀进程 / rm -rf / 改应用二进制 / 绕过授权与 DRM / git commit'
 }
 
+# ---------------------------------------------------------------- 上游事实
+# 只读本地缓存，不发网络请求；route/plan 用它提醒「Neutron 知识是否过期」。
+# 缓存由 scripts/upstream-check.sh 写入；没有缓存时只提示，不阻塞。
+wpa_upstream_notice() {
+    [ "${WPA_NO_UPSTREAM_NOTICE:-0}" = "1" ] && return 0
+    local cache="$WPA_STATE_DIR/cache/upstream/latest.json"
+    local manifest="$WPA_DATA_DIR/upstreams.json"
+    [ -f "$manifest" ] || return 0
+    if [ ! -f "$cache" ]; then
+        wpa_warn "上游事实未核对：建议跑 scripts/upstream-check.sh（只读；不改 prefix）"
+        return 0
+    fi
+    wpa_have python3 || return 0
+    local msg
+    msg="$(python3 - "$cache" "$manifest" "${WPA_UPSTREAM_STALE_DAYS:-7}" <<'PY' 2>/dev/null
+import json, sys, time
+try:
+    cache = json.load(open(sys.argv[1], encoding="utf-8"))
+    manifest = json.load(open(sys.argv[2], encoding="utf-8"))
+except Exception:
+    print("上游缓存不可读：跑 scripts/upstream-check.sh --refresh")
+    raise SystemExit
+names = {"neutron": "Neutron", "mudhut": "Mud Hut", "neutron_wine": "neutron-wine"}
+sources = cache.get("sources") or {}
+drift = [names.get(k, k) for k, v in sources.items() if v.get("status") == "drift"]
+undetermined = [names.get(k, k) for k, v in sources.items() if v.get("status") == "undetermined"]
+age = (time.time() - float(cache.get("fetched_epoch") or 0)) / 3600.0
+stale = float(sys.argv[3])
+if drift:
+    print(f"上游事实漂移（{'、'.join(drift)}）：先读 references/tool-choice.md Neutron 运行时与 CLI 与 references/compatibility.md 4.1，再决定是否重跑 case")
+elif age > stale * 24:
+    print(f"上游快照已 {age / 24:.0f} 天未核对（阈值 {stale:g} 天）：跑 scripts/upstream-check.sh --refresh")
+elif undetermined:
+    print(f"上游核对未完成（{'、'.join(undetermined)}）：跑 scripts/upstream-check.sh --refresh")
+PY
+)"
+    [ -n "$msg" ] && wpa_warn "$msg"
+    return 0
+}
+
 # ---------------------------------------------------------------- 环境判据
 # 定制 Wine（Neutron / TkG / Proton 等）自带 patched builtin，prefix 语义与标准 Wine 不同
 wpa_is_custom_wine() {

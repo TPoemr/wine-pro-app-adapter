@@ -63,6 +63,16 @@ python3 scripts/distill-check.py            # 退出码 1 = 有上升建议（�
 - 新增/修改脚本必须 shellcheck 通过，且保留 `set -uo pipefail` 纪律。
 - 新增 reference 超过 100 行要加带锚点目录；不要在 reference 之间形成深层引用链。
 
+## 上游事实跟进（2.8）
+
+方法论不追版本；命令、支持矩阵、运行时状态要追。上游是 beta 时，一周可能好几个版本。
+
+- 每次 `scripts/upstream-check.sh` 报漂移：先重读它点名的章节，再重跑受影响 case，最后才更新 `scripts/data/upstreams.json` 的 `observed` / `tested_baseline` / `checked_at`。
+- `route.sh` / `plan.sh` 只读本地缓存提示，不联网、不停流程；`validate.sh` 永不联网。
+- `evolve.sh` 会把当时的 `upstream:` 快照写进 case frontmatter——以后能判断「这个结论是哪个运行时时代测的」。
+- 基线只认实测：`tested_baseline` 必须来自跑通并验收过的运行时，不能把最新版当成已支持。
+- 不允许为了让检查变绿而改 `observed`；漂移是信息，不是错误。
+
 ## 评价指标
 
 - case 数量、`tested` 占比、过期 case 数量；

@@ -167,6 +167,7 @@ wpa_note "prefix  : ${PREFIX:-（未指定）}"
 wpa_note "目标    : $GOAL（usable=装完能用；start-only=能启动即可）"
 wpa_note "阶段    : $STAGE"
 [ -n "$DRIFT" ] && wpa_warn "$DRIFT"
+wpa_upstream_notice
 
 printf '\n  产物:\n'
 for f in gate.json plan.json apply.json baseline.json deliver.json evolve.json; do

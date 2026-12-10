@@ -314,6 +314,30 @@ if os.path.isfile(es):
 else:
     fails.append("缺 scripts/data/error-signatures.json")
 
+up = os.path.join(root, "scripts", "data", "upstreams.json")
+if os.path.isfile(up):
+    up_data = load(up)
+    if up_data.get("schema") != 1:
+        fails.append(f"upstreams.json: schema 必须是 1（实际 {up_data.get('schema')}）")
+    srcs = up_data.get("sources") or {}
+    for name, s in srcs.items():
+        if "/" not in (s.get("repo") or ""):
+            fails.append(f"upstreams.json: {name} 的 repo 不是 owner/repo")
+        if s.get("observed_kind") not in ("release", "tag"):
+            fails.append(f"upstreams.json: {name} 的 observed_kind 非法")
+        if not (s.get("observed") or s.get("tested_baseline")):
+            fails.append(f"upstreams.json: {name} 缺 observed/tested_baseline")
+    for name, items in (up_data.get("impacts") or {}).items():
+        if name not in srcs:
+            fails.append(f"upstreams.json: impacts 引用了未定义的上游 {name}")
+        for item in items or []:
+            doc = item.get("doc", "")
+            if doc and not os.path.exists(os.path.join(root, doc)):
+                fails.append(f"upstreams.json: {name} 引用了不存在的文档 {doc}")
+    oks.append(f"upstreams.json（{len(srcs)} 个上游）")
+else:
+    fails.append("缺 scripts/data/upstreams.json")
+
 ref_re = re.compile(r"scripts/[A-Za-z0-9_-]+\.(?:sh|py)")
 files = [os.path.join(root, "SKILL.md")]
 files += glob.glob(os.path.join(root, "references", "*.md"))
