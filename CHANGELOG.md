@@ -3,6 +3,14 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.10.4] - 2026-12-11
+
+### 新增
+
+- `cases/autocad-2026.md`：补充 FILEDIA=0 脚本化验收（M1 绘图 / M2 存盘往返通过，
+  M3 原生另存仍自旋失败，M5/M6 未测），并记录自动 `verify-app.sh` 的 partial 明细
+  （A1 采样未命中、A2 163、A3 20.52 MiB/5s）。
+
 ## [2.10.3] - 2026-12-11
 
 ### 新增

@@ -100,6 +100,21 @@ neutron programs launch --prefix "$PREFIX" --log "AutoCAD 2026" "$HOME/Documents
 | 许可服务 | `AdskLicensingService.log` | `127.0.0.1:37757` |
 | 账号激活 | 内嵌 WebView2 | **未完成**；宿主浏览器被 `clic://` 阻断 |
 
+### 验收（2026-12-11，FILEDIA=0）
+
+自动 `verify-app.sh` 为 `partial`：A1 模块数 0（应用启动后采样点未命中 `acad.exe`）、A2 `import_dll` 错误 163、A3 内存斜率 20.52 MiB/5s 且出现 1641.2 MiB plateau、A4 进程存活、A5 窗口检查跳过、A6 app_id `neutron-program-autocad-2026-autocad2026` 通过。为补足功能面，改用脚本化命令验收（`FILEDIA=0` + `.scr`），证据在 `/tmp/ac2026-verify/accept/`：
+
+| 项 | 操作 | 结果 |
+|---|---|---|
+| M1 绘图 | `_.LINE` 0,0 → 100,100，`_.ZOOM E` | ✅ 命令执行；导出 DXF 含 68 个 `LINE` / 71 个 `AcDbLine` |
+| M2 存盘往返 | `_.QSAVE` 写 DWG，`_.SAVEAS 2018` 另存，`_.DXFOUT` 导出，关闭后重开 DWG | ✅ `Drawing1_accept.dwg` 44K，重开标题 `Autodesk AutoCAD 2026 - Drawing1_accept.dwg`，图形正常 |
+| M3 原生对话框 | 另存为对话框改文件名 | ❌ 主线程在 `surface has no xdg role yet` 上自旋（vol 8.2M→14M，state=R），只能强杀 |
+| M5 任务栏 | 与其它窗口并排 | 未测 |
+| M6 稳定性 | 长时间多窗口 / 休眠唤醒 | 未测 |
+| 激活 | 内嵌 WebView2 登录 | 未完成（`clic://`） |
+
+**结论**：绘图、DWG/DXF 读写往返在命令行路径下可用；图形界面的文件对话框路径仍会卡死，用户需用 `FILEDIA=0` 规避。虚拟桌面（`wine explorer /desktop`）在本环境黑屏且无 Ribbon，不可作为替代。
+
 ## 边界与注意事项
 
 - **不要把本 case 当成“完全可用”**；激活、打印、云、3D 都未完成。
