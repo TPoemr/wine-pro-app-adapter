@@ -146,7 +146,7 @@ python3 scripts/case-index.py --write                        # 更新案例索�
 
 ```bash
 ./validate.sh          # 质量门：结构/frontmatter/规模/引用/脚本/官方 skills-ref/evals
-./evals/run-evals.sh   # 评测集：14 个场景 + 26 条触发样本的一致性
+./evals/run-evals.sh   # 评测集：21 个场景 + 35 条触发样本的一致性
 ```
 
 `validate.sh` 检查：目录结构、patches 动作/验证/冲突类型与 signature→patch 交叉引用、frontmatter 字段合规（拒绝规范外字段）、`name` 与目录名一致、description/compatibility 长度、SKILL.md < 500 行且 body < 4500 tokens、引用文件存在且无深层链、所有脚本 `bash -n` 通过、**禁止 `set -e`**、shellcheck、`install.sh` 的 Qoder/agentsmd 目标回归、cases 索引一致性、官方 `skills-ref validate`。

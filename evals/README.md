@@ -29,7 +29,7 @@
 | **该触发时不触发** | 用户说"界面变英文"，description 里没有 locale 词，skill 没加载 | 负向/正向样本 + description 术语覆盖检查 |
 | **触发后做错事** | 让 agent 给定制 Wine 跑 `wineboot -u`，把 prefix 弄坏 | `evals.json` 的 expectations 断言 |
 | **引用了不存在的东西** | expectation 里写 `scripts/foo.sh`，但脚本早改名了 | 静态校验 |
-| **description 有盲区** | 26 条 trigger 里有 4 个领域词没被 description 覆盖 | 术语覆盖检查（已实测抓出 4 个） |
+| **description 有盲区** | trigger 集里的领域词没被 description 覆盖（已实测抓出 4 个） | 术语覆盖检查 |
 
 **本评测集在首次运行时确实抓到了问题**：`locale`、`app_id`、`WoW64`、`AppDB` 四个核心术语未被 description 覆盖，已据此改进 description。
 
@@ -58,9 +58,9 @@
 
 | 文件 | 作用 |
 |---|---|
-| `evals.json` | 6 个场景 + 35 条断言（官方 schema） |
-| `trigger-queries.json` | 26 条触发样本 |
-| `checks.json` | 20 条断言的显式判定规则（自动提取不可靠时用） |
+| `evals.json` | 21 个场景 + 107 条断言（官方 schema） |
+| `trigger-queries.json` | 35 条触发样本 |
+| `checks.json` | 31 条断言的显式判定规则（自动提取不可靠时用） |
 | `grade.py` | 评分器：transcript + 断言 → grading.json |
 | `run-scenarios.sh` | 场景运行器：跑 agent / 手工转录 → 打分 |
 | `run-evals.sh` | 校验 + 元测试（上面第一、二层） |
@@ -172,7 +172,7 @@ python3 <skill-creator>/scripts/run_eval.py \
     --skill-path . --runs-per-query 3 --verbose
 ```
 
-当前 26 条：**应触发 16 / 不应触发 10**。负向样本刻意选最容易被误触发的相邻领域：
+当前 35 条：**应触发 23 / 不应触发 12**。负向样本刻意选最容易被误触发的相邻领域：
 
 | 负向样本 | 为什么容易被误触发 |
 |---|---|
@@ -306,8 +306,8 @@ python3 <skill-creator>/scripts/run_eval.py \
 
 | 指标 | 阈值 |
 |---|---|
-| 正向样本触发率 | ≥ 0.8（12 条里至少 10 条触发） |
-| 负向样本误触发率 | ≤ 0.2（10 条里最多 2 条误触发） |
+| 正向样本触发率 | ≥ 0.8（23 条里至少 19 条触发） |
+| 负向样本误触发率 | ≤ 0.2（12 条里最多 2 条误触发） |
 | 单条 query 稳定性 | 每 query 跑 3 次，触发率 ≥ 0.5 记为触发 |
 
 **注意**：触发测试有随机性，单次结果不足以定论。**判"没通过"之前至少跑 3 轮**；连续 3 轮都失败才是真问题。

@@ -3,6 +3,23 @@
 本项目的所有重要变更记录在此文件。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.7.1] - 2026-12-10
+
+**主题：对齐 Neutron 当前工具链——修正 Mud Hut 定位，补齐安装/升级路径与文档计数。**
+
+### 修正
+
+- **事实修正**：`mudhut` 不是 Neutron 的内部组件，而是独立仓库、独立发版的 Rust 安装器（`Nico-LaFoucate/Mud-Hut`）；`tool-choice` 与 `vendor-adobe` §6.4 一并改正。
+- **文档计数**：对齐实际评测集——21 场景 / 35 触发样本（23 正 / 12 负）/ 31 条显式规则 / 107 条断言；修正 README、AGENTS、`evals/README` 里的 14/26/20 旧数。
+
+### 新增
+
+- `vendor-adobe` §6.4：补 Mud Hut 三种安装方法（`offline` / `windows` / `download`）与 `check-updates` / `update` / `snapshots` / `rollback` / `repair` / `ledger` / `--json`。
+- `tool-choice` 新增「Neutron 运行时与 CLI」：`prefix create` / `provision` / `doctor` / `programs` / `plugins` / `runtime` / `teardown` / `report`；明确升级走 `neutron update` 而非 `wineboot -u`。
+- `compatibility` §4.1：Neutron 运行时升级/钉版本步骤；X11 标为 Experimental（Wayland 才是正式支持）。
+- `vendor-adobe` §6.6：`.desktop` / XDG 根因标注适用前提（自定义 root / 外挂盘部署）。
+- AutoCAD 2025 case：增加 AutoCAD 2027 + `neutron programs install` 的重测建议。
+
 ## [2.7.0] - 2026-12-09
 
 **主题：社区高频问题包——把 Wine 社区最常见的坑变成可判定的签名、可回滚的补丁和闸门检查。**

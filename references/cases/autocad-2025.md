@@ -74,6 +74,7 @@ TILEMODE 1    # 模型
 
 - **不要把本 case 当作 AutoCAD 2025 全面可用**；只记录本机实测的启动/绘图/窗口行为。
 - prefix 建议迁到 ext4；ntfs3 只是本机历史状态。
+- **重测建议（2026-12）**：Neutron 上游已把 AutoCAD 2027 列为 Works，并提供 `neutron programs install`；本 case 是 2025 + ntfs3 + 手工启动器，结论已偏旧。重测时把 prefix 放 ext4，走 `neutron programs install` + `neutron doctor`，再按 acceptance 决定能否从 partial 升级。
 - 产品专属 workaround 不要套到其它 Autodesk 产品。
 
 ## 相关

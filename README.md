@@ -168,8 +168,8 @@ wine-pro-app-adapter/
 ├── dev-sync.sh                     # 开发后一键：质量门 + 同步到已安装 agent
 ├── validate.sh                     # 质量门：结构/规模/脚本/shellcheck/install/cases/evals
 ├── evals/
-│   ├── evals.json                  # 14 个场景评测（官方 schema）
-│   ├── trigger-queries.json        # 26 条触发测试（16 应触发 / 10 不应触发）
+│   ├── evals.json                  # 21 个场景评测（官方 schema）
+│   ├── trigger-queries.json        # 35 条触发测试（23 应触发 / 12 不应触发）
 │   ├── run-evals.sh                # 两层评测运行器（静态校验 + 可选真实触发）
 │   └── README.md                   # 评测说明、判据、如何扩展
 ├── references/
@@ -347,16 +347,16 @@ Wine 程序的界面语言由 **wineserver 启动时**的环境决定（wineserv
 
 ```bash
 ./evals/run-evals.sh            # 结构校验 + 评分器元测试（任何环境可跑，< 1 秒）
-./evals/run-evals.sh --list     # 列出 14 个场景 + 26 条触发样本
+./evals/run-evals.sh --list     # 列出 21 个场景 + 35 条触发样本
 ./evals/run-scenarios.sh        # 真实运行 + 打分（自动探测 agent CLI）
 ./evals/run-scenarios.sh --transcripts <dir>   # 只给已有回答打分
 ```
 
 **三层设计**：① 静态校验——schema 合规、断言引用的文件是否存在、description 是否覆盖核心术语；② **评分器元测试**——用 14 份模拟回答验证 `grade.py` 本身没坏；③ 真实运行与打分。前两层不依赖任何 agent CLI。
 
-评分器 `grade.py` 输出官方 `grading.json` 格式，采用三档判定：**显式规则**（`checks.json`，20 条）→ **自动提取**（技术标识符 + 中文锚点）→ **无法判定**（标 `null`，不计入通过率，待人工复核）。判不了就诚实标 null，不做假绿灯。
+评分器 `grade.py` 输出官方 `grading.json` 格式，采用三档判定：**显式规则**（`checks.json`，31 条）→ **自动提取**（技术标识符 + 中文锚点）→ **无法判定**（标 `null`，不计入通过率，待人工复核）。判不了就诚实标 null，不做假绿灯。
 
-14 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、**Steam 游戏负向场景**（引导到 Proton）、locale / app_id / 黑屏 / 启动器生成，以及 Audition/mudhut 离线安装、图标/DING 索引、winetricks 权限边界、案例自进化。
+21 个场景覆盖：SolidWorks 覆盖缺口、Origin OOM、AutoCAD 三按钮、D-Bus 死锁、安装包预检、**Steam 游戏负向场景**（引导到 Proton）、locale / app_id / 黑屏 / 启动器生成、Audition/mudhut 离线安装、图标/DING 索引、winetricks 权限边界、案例自进化，以及 WoW64 迁移、WebView2 白屏、.NET/mscoree、音频/CJK 四类。
 
 **元测试已经抓出两个真 bug**：`checks.json` 键与断言文本不一致导致规则静默失效、`winecfg` 因纯小写未被提取导致负向断言失效。详见 [`evals/README.md`](evals/README.md)。
 

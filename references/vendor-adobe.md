@@ -435,12 +435,12 @@ scripts/probe-32bit.sh --wine /usr/bin/wine --prefix <syswow64 完整的 prefix>
 
 ### 6.4 ★ mudhut 装离线包：2026-12-08 跑通的完整流程
 
-> Neutron 上游：<https://github.com/Nico-LaFoucate/Neutron>；`mudhut` 是其中的安装组件，不是独立项目。截至 2026-12 仍为 beta，要求 64 位 Linux / glibc 2.39+ / Wayland；版本与离线安装行为以 `mudhut --version` 和上游文档为准。
+> 上游是三个独立仓库：Neutron <https://github.com/Nico-LaFoucate/Neutron>（`neutron` CLI + Collider）、Mud Hut <https://github.com/Nico-LaFoucate/Mud-Hut>（Rust 写的 Adobe 安装器，独立仓库、独立发版）、neutron-wine <https://github.com/Nico-LaFoucate/neutron-wine>（Wine 补丁集）。`neutron setup` 会把 Mud Hut 一并装好，但两者版本不同步。截至 2026-12 仍为 beta，要求 64 位 Linux / glibc 2.39+ / Wayland；版本与安装行为以 `mudhut --version` 和上游文档为准。
 
 【本项目实测】Neutron 部署自带 `mudhut`（Adobe 包管理器），直接吃 ESD 离线包，**不需要 Adobe 登录流程**。装成 Audition 2025 的命令序列：
 
 ```bash
-source /run/media/<设备>/winer/neutron-deploy/env.sh    # ★ 必须，见 §6.6
+source /run/media/<设备>/winer/neutron-deploy/env.sh    # ★ 外挂盘/自定义 root 部署必须，见 §6.6
 SRC="/path/to/Au2025v25.6(64bit)"
 PREFIX="$HOME/.local/share/neutron/prefixes/au2025"     # ★ 必须 ext4，见 §6.5
 
@@ -480,6 +480,33 @@ deferred: ['licensing/activation (inside the Adobe app)']
   - → **不要**再手工跑 `scripts/install-ucrt-fwd.sh` / `scripts/fix-dll-case.sh`
 - `mudhut` 卡在 `prereqs: prefix init` 的排查顺序：① prefix 落在 ntfs3 / 外挂盘（最常见，见 §6.5）；② 忘了 `source env.sh`（缺 `LD_LIBRARY_PATH` 时 32 位 helper 起不来）；③ 运行时带 NTsync 而宿主缺 `/dev/ntsync`。
 
+**三种安装方法**（`mudhut install --method`）：
+
+| 方法 | 适用 | 关键参数 |
+|---|---|---|
+| `offline` | 本地 ESD/CC 包或 `.iso`，全程无网络 | `--source <目录\|iso>`；ISO 由 `udisksctl` 只读挂载，不需要 root |
+| `windows` | 已有 Windows 安装（双系统 C 盘、挂载的 `C:`、拷贝的 `drive_c` 树） | `--source <C:>`；整套搬用 `--suite`；不下载、不重装 |
+| `download` | 没有离线介质，直接从 Adobe 服务器取包 | `--version <大版本>`、`--keep-download`；仍走 HDPIM，不需要 CC desktop |
+
+★ **双系统/有 Windows 盘时优先 `windows`**：省流量、免解包，装出来的版本与 Windows 侧一致。迁移后仍要 `mudhut doctor --prefix` 复核，prefix 仍必须 ext4。
+★ 三种方法都**不跑 `Set-up.exe`、不装 Creative Cloud desktop**，所以 §6.3 的 32 位结论对三者都成立。
+
+**装完之后：升级、回滚、体检**（beta 期版本漂移快，就地升级比重装便宜）：
+
+```bash
+mudhut inventory --prefix "$PREFIX"                   # 已装应用 + 版本 + 来源（只读）
+mudhut check-updates --prefix "$PREFIX"               # 只读；--all-prefixes 查全部
+mudhut update --prefix "$PREFIX" audition --dry-run   # 就地年度升级；同 prefix 的 Adobe 应用必须先全关
+mudhut update --prefix "$PREFIX" audition --to 25.6.0.097 --allow-unverified
+mudhut snapshots --prefix "$PREFIX"                   # 升级前的自动快照
+mudhut rollback --prefix "$PREFIX" [--app audition]   # 回滚到快照
+mudhut repair --prefix "$PREFIX"                      # 0.3.5 之前建的 prefix 补桌面组件
+```
+
+- `update` 默认先做 snapshot；只有 `--no-snapshot` 才跳过。回滚只换回被替换的版本，不动账号与授权。
+- `--json` 放在子命令前（`mudhut --json inventory ...`），给 Collider/自动化用；排障脚本可用它做结构化判读。
+- `mudhut ledger` 看解析到的 Adobe 端点/应用清单；包来源可疑时先查它。
+
 ### 6.5 磁盘预算与位置选择（实测修正）
 
 【本项目实测】本次 Audition 25.6 的真实账：
@@ -499,6 +526,8 @@ mudhut doctor --prefix "$PREFIX"                # 让 mudhut 按目标 prefix �
 ```
 
 ### 6.6 ★ Neutron 生成的 `.desktop`：菜单里没有 / 点了没反应的两个根因
+
+> 适用范围：本节两个根因出现在**自定义 root / 外挂盘部署**（`neutron setup` 的 root 不在默认 `~/.local/share/neutron`）时——`env.sh` 会把 `XDG_DATA_HOME` 重定向到该 root。默认家目录部署通常不触发；但仍建议核对 `.desktop` 落点与 `Exec` 里的 `neutron` 路径。
 
 【本项目实测】两个独立根因：
 

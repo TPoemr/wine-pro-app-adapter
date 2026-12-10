@@ -2,10 +2,10 @@
 name: wine-pro-app-adapter
 description: 在 Linux 上用 Wine 安装、适配和排查 Windows 专业软件（Autodesk AutoCAD、Adobe Photoshop/Audition/Premiere/After Effects、Dassault CATIA、OriginLab Origin 等 CAD/CAE/科学计算/创意类软件）。当用户要把 Windows 专业软件装到 Linux、排查 Wine 启动失败/OOM 内存暴涨/DLL 缺失/窗口缺少最小化最大化关闭按钮/还原按钮点击无效/界面变英文(locale)/任务栏图标不对(app_id)/卡在"正在初始化"/黑屏花屏、或需要为新软件生成 Wine 启动器时使用。涵盖 prefix 管理、winetricks、VC++/UCRT 运行库修复、DLL override 配置、虚拟桌面、WoW64、Wayland/X11 图形栈、D-Bus 死锁规避、安装包预检与系统化诊断，附 AppDB 评级与版本矩阵；也覆盖 Neutron/mudhut 的 Adobe CC 离线安装路径。Do NOT use for software with a native Linux build, for Steam/Proton gaming (use Proton directly), for pure Windows-side troubleshooting, or for generic Linux system administration unrelated to Wine.
 license: MIT
-compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240, Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
+compatibility: Requires Linux with Wine (tested on Neutron Wine 11.10-240; pin with `neutron runtime list`, beta channel moves fast; Wayland/AMD + NVIDIA DXVK). Needs bash 4+, python3, cabextract, curl for the UCRT installer. Network access required to download Microsoft vc_redist. No Windows license or VM needed.
 metadata:
   author: TPoemr
-  version: "2.7.0"
+  version: "2.7.1"
   repository: https://github.com/TPoemr/wine-pro-app-adapter
   standard: https://agentskills.io/specification
 ---
@@ -124,6 +124,7 @@ scripts/wine-env-probe.sh --prefix <prefix路径> --exe <exe相对路径>
 - **`WINEARCH` 在 prefix 创建时确定且不可改**，用 `grep '#arch' <prefix>/system.reg` 验证。
 - **Wine 不是沙盒**：prefix 内程序默认能通过 `Z:` 访问整个宿主文件系统。
 - **定制 Wine prefix 上禁止 `wineboot -u`**。标准 Wine 上它是常规操作，但在 Neutron 等带 patched natives 的 prefix 上会 revert 掉 `dwrite`/`dcomp`/`dxcore`，图形栈退回原状、之前工作白费。详见 `references/vendor-originlab.md` §5.3.3。
+- **Neutron 上建/升级 prefix 走它自己的 CLI**：`neutron prefix create`（beta.47+）、`neutron prefix provision`、`neutron update`（会迁移 prefix）。不要 `wineboot -u`，也别在手搓 prefix 后叠加 UCRT/DLL 脚本；见 `tool-choice` §Neutron。
 
 ### 阶段 2：按症状定位
 
@@ -181,6 +182,7 @@ scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> --status <w
 ```
 
 人工项（核心功能/保存导出/三按钮/语言/任务栏）按 `references/acceptance.md` 确认；
+Neutron prefix 额外跑 `neutron doctor --prefix <P>`（`--json` 可并入 baseline），再按 acceptance 验收。
 看不到界面时只报日志可量化项，别假装看过（`vendor-adobe` §6.7）。
 
 ## 脚本速查
@@ -202,7 +204,7 @@ scripts/evolve.sh --run-dir <run-dir> --app "<名称>" --slug <slug> --status <w
 ## 关键原则
 
 1. 先查 AppDB/Bug Tracker 和 `cases/`，再动手；官方明确不支持时如实告知，不承诺稳定性。
-2. 写 prefix 前备份 `user.reg`；定制 Wine prefix **禁止 `wineboot -u`**。
+2. 写 prefix 前备份 `user.reg`；定制 Wine prefix **禁止 `wineboot -u`**（Neutron 上升级走 `neutron update`，建 prefix 走 `neutron prefix create`）。
 3. 用 `set -uo pipefail`，不要 `set -e`；脚本不需要 root，**winetricks 也不要 sudo**。
 4. 看不到界面时只报日志量化项；视觉项请用户确认。
 

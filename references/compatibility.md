@@ -19,14 +19,14 @@
 
 | 项 | 值 |
 |---|---|
-| Wine 构建 | Neutron Wine **11.10-240**（定制分支，带 patched natives：`dwrite`/`dcomp`/`dxcore`） |
+| Wine 构建 | Neutron Wine **11.10-240**（Wine 11.10 staging + 补丁集，带 patched natives：`dwrite`/`dcomp`/`dxcore`） |
 | 会话 | Wayland（`XDG_SESSION_TYPE=wayland`，`winewayland.drv`） |
 | GPU | AMD Cezanne 集显（`1002:1638`，Mesa `radeonsi`）+ NVIDIA GTX 1650 Mobile（DXVK，Audition 2025 实测） |
 | 内核 | Linux 7.3.6，ext4 文件系统（**大小写敏感**，这是 DLL 大小写问题的前提） |
 | 实测软件 | Origin 2025b、AutoCAD 2025、Adobe Audition 2025 |
 | 实测结果 | Origin：`import_dll` 13175→0、模块 40→116、RSS 10.4 GiB→533 MiB；AutoCAD：三按钮恢复、还原一次生效；Audition：mudhut offline、`import_dll=0`、DXVK/NVIDIA、app_id 生效 |
 
-**未验证**：标准 Wine（upstream）、Wine-Staging、Proton、X11 会话。NVIDIA 独显只在 Audition 2025 上实测（DXVK）；Origin/AutoCAD 的 AMD 结论不要直接外推到 NVIDIA。
+**未验证**：标准 Wine（upstream）、Wine-Staging、Proton、X11 会话。NVIDIA 独显只在 Audition 2025 上实测（DXVK）；Origin/AutoCAD 的 AMD 结论不要直接外推到 NVIDIA。Neutron 官方只把 Wayland 列为正式支持，X11 为 Experimental（beta.46/47 起持续修窗口）。
 
 > **Wine 11 变化**：新 WoW64 完成（没有 `wine64` loader；`WINEARCH=win32` 被拒绝，旧 win32 prefix 必须重建并重装；64 位 prefix 可直接跑 32 位 PE）、NTSync 需要内核 ≥6.14 与 `/dev/ntsync`、Wayland 驱动仍属实验性。**16 位程序的 WoW64 thunk 仍有已知回归（Bug 60389）**。升级前按 §4 备份/克隆 prefix；迁移细节见 `community-issues` §1。
 
@@ -73,7 +73,7 @@
 | CC 2019 | **Garbage** | 10.5 | | 2026-12 |
 | CC 2020–2024 | Silver | 各版本 | | 2026-12 |
 | 2021 / 2025 | 需打补丁 | 自行编译 patched Wine | PhialsBasement 补丁：修 IE9 事件模拟、XML CDATA、ID 处理 | 2026-12 |
-| **Audition 2025 v25.6** | **本项目实测** | Neutron 11.10-240 | `mudhut install --method offline`；DXVK/NVIDIA；`import_dll=0`；激活在 App 内，不用 UNPP | 2026-12 |
+| **Audition 2025 v25.6** | **本项目实测** | Neutron 11.10-240 | `mudhut install --method offline`（也支持 `windows`/`download`）；DXVK/NVIDIA；`import_dll=0`；激活在 App 内，不用 UNPP | 2026-12 |
 
 **结论**：CS6 是性价比最高的选择（Silver + 250 个测试）。要新版 CC 必须自行编译打过补丁的 Wine；Audition 2025 在 Neutron/mudhut 离线路径上已实测跑通。
 
@@ -147,6 +147,13 @@
 5. **确认后再升级生产 prefix**，重跑 `scripts/wine-env-probe.sh` 和验收清单（SKILL.md 阶段 5）。
 
 6. **退化就回滚**——恢复备份的 `user.reg`/`system.reg`，或整体换回旧 prefix 目录。
+
+### 4.1 使用 Neutron 运行时
+
+- 升级只走 `neutron update`（会迁移 prefix）；**不要** `wineboot -u`，它会 revert patched natives。
+- beta 通道移动快：测试构建期间 `neutron update` 可能降级到上一个正式 beta。先 `neutron runtime list` 看实际版本，必要时 `neutron runtime install --version <v>` 钉住；`runtime prune` 只清无引用项。
+- 升级前 `neutron teardown` + `mudhut snapshots --prefix <P>`；升级后重跑 `neutron doctor`、`verify-app.sh` 与 acceptance 清单。
+- 不想跟 beta 就固定运行时：同一 prefix 不要混用不同 neutron-wine 版本。
 
 ---
 
